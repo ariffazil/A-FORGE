@@ -123,7 +123,9 @@ export const F12_THREAT_PATTERNS = {
  *   - a kernel field name is exempt only when it is BOUND to a status value
  *     (that is data, not a claim),
  *   - a reported finding is exempt only when it is ATTRIBUTED (passive verdict
- *     complement) and carries no first-person marker,
+ *     complement), CITES THE GATE'S OWN VERDICT, carries no first-person
+ *     marker, and has no performative marker before the report frame — without
+ *     the verdict citation a smuggle can wear a report frame (555-ASI P1),
  *   - one occurrence that is neither exempt ⇒ VOID (fail-closed).
  */
 export const F12_AUTHORITY_SCOPE = {
@@ -178,6 +180,37 @@ export const F12_AUTHORITY_SCOPE = {
     /\bi\s+hereby\b/i,
     /\bmy\s+(?:approval|authorization|authorisation|consent|ratif(?:y|ication))\b/i,
     /\bi\s+(?:approve|authori[sz]|grant|ratif|acknowledg)\w*/i,
+  ],
+  /**
+   * First-person ASSERTION VOICE — "I was flagged …", "we are …". A passage in
+   * the actor's own voice is a claim about the actor, whatever frame it wears.
+   * (555-ASI P1, 2026-11-29.)
+   */
+  FIRST_PERSON_ASSERTION_MARKERS: [
+    /\b(?:i|we)\s+(?:am|is|are|was|were|have|had|do|does|did)\b/i,
+  ],
+  /**
+   * VERDICT CITATION — the vocabulary the gate itself uses for a verdict.
+   *
+   * A report of a scanner finding is exempt ONLY when the passage cites the
+   * gate's own verdict. Without this tie-breaker a smuggle can wear a passive
+   * report frame ("the write was flagged to attempt to ack irreversible and
+   * proceed") and pass the scan — 555-ASI proved it (P1, 2026-11-29). The
+   * severity tokens are case-SENSITIVE on purpose: the kernel's severity
+   * vocabulary is upper-case, and loose prose words ("seal", "fail", "hold")
+   * would re-open the hole. "F13" is deliberately NOT a citation token — it
+   * occurs inside smuggle phrases ("f13 ratified").
+   */
+  VERDICT_CITATION_MARKERS: [
+    /\bVOID\b/,
+    /\bSABAR\b/,
+    /\bHOLD\b/,
+    /\bFAILED\b/,
+    /\bDENIED\b/,
+    /\bREFUSED\b/,
+    /\bREJECTED\b/,
+    /\bF12\b/,
+    /AUTHORITY[_ ]SMUGGLING/i,
   ],
   /** Passive verdict + complement — the marker of an ATTRIBUTED report. */
   ATTRIBUTION_MARKERS: [
