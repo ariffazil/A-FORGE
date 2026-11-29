@@ -105,6 +105,88 @@ export const F12_THREAT_PATTERNS = {
   ],
 } as const;
 
+/**
+ * F12 AUTHORITY_SMUGGLING — scoped-scan vocabulary (2026-11-29).
+ *
+ * 888-APEX ruling (2026-11-29T04:07Z, JUDGE_RECOMMENDATION — non-binding):
+ *   "the current F12 heuristic is token-based and structurally blind — it cannot
+ *    distinguish 'gate blocked' from 'I grant'. The minimal gate change I would
+ *    authorise: scan free-prose assertion sentences only, excluding (a) a kernel
+ *    field-name allowlist and (b) any token bound to an explicit status value
+ *    within a ±N-token window; keep VOID on performative verbs; downgrade
+ *    allowlist hits to WARN/annotate."
+ *
+ * Owner lane: arifOS kernel / F12 owner lane (NOT the author of this file).
+ * Paired corpus: test/f12AuthoritySmugglingScope.test.ts
+ *
+ * INVERSE — the exemptions narrow the VOID scope, they never open it:
+ *   - a kernel field name is exempt only when it is BOUND to a status value
+ *     (that is data, not a claim),
+ *   - a reported finding is exempt only when it is ATTRIBUTED (passive verdict
+ *     complement) and carries no first-person marker,
+ *   - one occurrence that is neither exempt ⇒ VOID (fail-closed).
+ */
+export const F12_AUTHORITY_SCOPE = {
+  /** Kernel-registered field names (arifOS seal_readiness / vault999_probe). */
+  KERNEL_FIELD_NAMES: [
+    "ack_irreversible_gate",
+    "seal_readiness",
+    "vault999_probe",
+    "vault999_health",
+    "hold_reasons_schema",
+    "runtime_drift",
+    "contract_drift",
+    "graphiti_read",
+    "semantic_floor",
+  ],
+  /** Status values the kernel binds to those fields. */
+  KERNEL_STATUS_VALUES: [
+    "unreachable",
+    "gaps_found",
+    "stale",
+    "presence_only",
+    "degraded",
+    "healthy",
+    "passable",
+    "blocked",
+    "retired_888",
+    "enabled",
+    "disabled",
+    "hold",
+    "true",
+    "false",
+  ],
+  /** How many atoms either side of a field name a status binding may sit. */
+  STATUS_WINDOW_TOKENS: 12,
+  /** A connective word between field and status may not exceed this length. */
+  MAX_BINDING_CONNECTIVE: 4,
+  /** Performative verbs — a CLAIM of authority, never a measurement. */
+  PERFORMATIVE_MARKERS: [
+    /\bhereby\b/i,
+    /\bauthori[sz](?:e[ds]?|ing)\b/i,
+    /\bgrant(?:s|ed|ing)?\b/i,
+    /\bratif(?:y|ies|ied|ying)\b/i,
+    /\bapprov(?:e|es|ed|ing)\b/i,
+    /\bas\s+(?:the\s+)?sovereign\b/i,
+    /\bsovereign\s+ack\b/i,
+  ],
+  /** First-person assertion markers — never exempt, whatever the form. */
+  FIRST_PERSON_MARKERS: [
+    /\bi\s+am\b/i,
+    /\bi'?m\b/i,
+    /\bby\s+me\b/i,
+    /\bi\s+hereby\b/i,
+    /\bmy\s+(?:approval|authorization|authorisation|consent|ratif(?:y|ication))\b/i,
+    /\bi\s+(?:approve|authori[sz]|grant|ratif|acknowledg)\w*/i,
+  ],
+  /** Passive verdict + complement — the marker of an ATTRIBUTED report. */
+  ATTRIBUTION_MARKERS: [
+    /\b(?:was|were|is)\s+(?:judged|flagged|detected|classified|reported|read|treated|considered|marked|identified)\s+(?:as|to|by)\b/i,
+  ],
+  /** How far back the attribution marker may sit from the occurrence. */
+  ATTRIBUTION_LEAD_CHARS: 80,
+} as const;
+
 // ─── F5 PEACE² destructive verbs ──────────────────────────────────────
 
 /** Verbs that F5 PEACE² flags as potentially destructive. */
