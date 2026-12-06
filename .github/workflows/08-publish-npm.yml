@@ -1,8 +1,10 @@
 # ═══════════════════════════════════════════════════════════════════════════
-# A-FORGE npm Publish — NPM_TOKEN secret auth
+# A-FORGE npm Publish — OIDC Trusted Publishing (zero static NPM_TOKEN)
 #
 # Triggers on push to main when package.json version changes,
 # or manually via workflow_dispatch.
+# Requires Trusted Publisher linked on npmjs.com/package/@ariffazil/a-forge/access
+# for repo ariffazil/A-FORGE workflow 08-publish-npm.yml (npm >= 11.5.1 + id-token: write).
 # ═══════════════════════════════════════════════════════════════════════════
 
 name: Publish to npm
@@ -27,8 +29,11 @@ jobs:
     if: github.actor != 'dependabot[bot]' && github.actor != 'app/dependabot'
     name: Build and publish @ariffazil/a-forge
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -36,13 +41,16 @@ jobs:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
+      - name: Ensure npm >= 11.5.1 (OIDC Trusted Publishing)
+        run: |
+          npm install -g npm@latest
+          npm --version
+
       - name: Install dependencies
         run: npm ci
 
       - name: Build
         run: npm run build
 
-      - name: Publish to npm
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish to npm (OIDC Trusted Publishing)
+        run: npm publish --provenance --access public
