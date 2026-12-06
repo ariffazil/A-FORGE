@@ -1,7 +1,11 @@
 {
   "name": "@ariffazil/a-forge",
-  "version": "2026.09.30-fix",
+  "version": "2026.12.6",
   "description": "A-FORGE \u2014 Constitutional Event-Sourced Agent Runtime. Planner/Executor/Verifier triad, policy engine, governed memory, and 888_HOLD human sovereignty gates.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ariffazil/A-FORGE.git"
+  },
   "type": "module",
   "bin": {
     "agent": "./dist/src/interfaces/cli.js",
