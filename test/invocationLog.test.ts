@@ -18,11 +18,34 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   buildInvocationRecord,
   deriveRefusalCause,
   sanitizeRefusalCause,
+  extractGovernanceOutcome,
+  isDenialVerdict,
+  withInvocationLog,
 } from "../src/infrastructure/metrics/invocationLog.js";
+
+function lastRecord(sink: string): Record<string, unknown> {
+  const raw = readFileSync(sink, "utf8").trim().split("\n").pop() as string;
+  return JSON.parse(raw) as Record<string, unknown>;
+}
+
+async function withSink(fn: (sink: string) => Promise<void>): Promise<void> {
+  const sink = join(mkdtempSync(join(tmpdir(), "invlog-")), "inv.jsonl");
+  const prev = process.env.AFORGE_INVOCATION_LOG_PATH;
+  process.env.AFORGE_INVOCATION_LOG_PATH = sink;
+  try {
+    await fn(sink);
+  } finally {
+    if (prev === undefined) delete process.env.AFORGE_INVOCATION_LOG_PATH;
+    else process.env.AFORGE_INVOCATION_LOG_PATH = prev;
+  }
+}
 
 test("P0-1 §1 — HOLD + ok:false + missing cause stays HOLD with a non-empty cause", () => {
   const rec = buildInvocationRecord("arif_judge", {
@@ -102,4 +125,70 @@ test("P0-1 §7 — secret-like and oversized error material is redacted and boun
 test("P0-1 §7b — sanitizer is deterministic on empty input", () => {
   assert.equal(sanitizeRefusalCause("   \n\t "), "unspecified_failure");
   assert.equal(deriveRefusalCause({ ok: false }, false), "unspecified_failure");
+});
+
+// ── VERDICT-HOLE (2026-12-08): a gate denial returned as an envelope must
+//    carry its verdict into the receipt; ok / can_claim_success must fall. ──
+
+test("VERDICT-HOLE §A — a gate denial envelope logs its verdict, not null", async () => {
+  await withSink(async (sink) => {
+    const denial = {
+      content: [{
+        type: "text",
+        text: JSON.stringify({ error: "FQ_GATE", verdict: "HOLD", gate: "FQ", message: "below threshold" }),
+      }],
+      isError: true,
+    };
+    const wrapped = withInvocationLog("forge_shell", async () => denial);
+    await wrapped({ actor_id: "fi-test", session_id: "s1" });
+    const rec = lastRecord(sink);
+    assert.equal(rec.verdict, "HOLD");
+    assert.equal(rec.gate, "FQ");
+    assert.equal(rec.ok, false);
+    assert.equal(rec.can_claim_success, false);
+    assert.ok(typeof rec.refusal_cause === "string" && (rec.refusal_cause as string).length > 0);
+  });
+});
+
+test("VERDICT-HOLE §B — an ordinary runtime error stays verdict-null", async () => {
+  await withSink(async (sink) => {
+    const err = { content: [{ type: "text", text: "executor exploded" }], isError: true };
+    const wrapped = withInvocationLog("forge_shell", async () => err);
+    await wrapped({});
+    const rec = lastRecord(sink);
+    assert.equal(rec.verdict, null, "an error must never be promoted to a verdict");
+    assert.equal(rec.ok, false);
+    assert.ok(typeof rec.refusal_cause === "string" && (rec.refusal_cause as string).length > 0);
+  });
+});
+
+test("VERDICT-HOLE §C — a SEAL envelope claims success with no cause", async () => {
+  await withSink(async (sink) => {
+    const seal = { content: [{ type: "text", text: JSON.stringify({ verdict: "SEAL" }) }] };
+    const wrapped = withInvocationLog("arif_judge", async () => seal);
+    await wrapped({});
+    const rec = lastRecord(sink);
+    assert.equal(rec.verdict, "SEAL");
+    assert.equal(rec.ok, true);
+    assert.equal(rec.can_claim_success, true);
+    assert.equal(rec.refusal_cause, null);
+  });
+});
+
+test("VERDICT-HOLE §D — extractor reads direct and nested governance labels", () => {
+  assert.deepEqual(extractGovernanceOutcome({ verdict: "SABAR", gate: "APA" }), {
+    verdict: "SABAR",
+    gate: "APA",
+    governanceVerdict: "SABAR",
+    refusalCause: null,
+  });
+  const nested = extractGovernanceOutcome({
+    content: [{ type: "text", text: JSON.stringify({ governance_verdict: "VOID" }) }],
+  });
+  assert.equal(nested.verdict, "VOID");
+  assert.equal(nested.governanceVerdict, "VOID");
+  // A denial without isError still cannot claim success.
+  assert.equal(isDenialVerdict("SABAR"), true);
+  assert.equal(isDenialVerdict("SEAL"), false);
+  assert.equal(isDenialVerdict(null), false);
 });

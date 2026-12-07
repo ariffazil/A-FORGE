@@ -62,7 +62,8 @@ export interface InvocationOptions {
   sessionId?: string | null;
   error?: string | null;
   extra?: Record<string, number | string | boolean> | null;
-  verdict?: "SEAL" | "HOLD" | "VOID" | "SABAR" | "PASS" | null;
+  /** Any governance label the gate returned; null = no authoritative verdict. */
+  verdict?: string | null;
   gate?: string | null;
   can_claim_success?: boolean;
   /** E5: why the invocation was refused. Never inferred from transport status. */
@@ -154,9 +155,15 @@ export function sanitizeRefusalCause(raw: string): string {
  * into a constitutional verdict — `verdict` stays null when no authoritative
  * verdict was supplied.
  */
+/** A non-null verdict other than a clearance is a denial (cannot claim success). */
+const CLEARANCE_VERDICTS = new Set(["SEAL", "PASS", "ALLOW", "OK", "APPROVED"]);
+export function isDenialVerdict(verdict: string | null | undefined): boolean {
+  return typeof verdict === "string" && verdict.trim().length > 0 && !CLEARANCE_VERDICTS.has(verdict.trim().toUpperCase());
+}
+
 export function deriveRefusalCause(opts: InvocationOptions, okFlag: boolean): string | null {
   if (opts.refusalCause) return opts.refusalCause;
-  if (opts.verdict === "HOLD" || opts.verdict === "VOID") {
+  if (isDenialVerdict(opts.verdict)) {
     return opts.error ? sanitizeRefusalCause(opts.error) : "UNSPECIFIED_REFUSAL";
   }
   if (!okFlag) {
@@ -171,14 +178,15 @@ export function buildInvocationRecord(tool: string, opts: InvocationOptions = {}
   // F13 SOVEREIGN OVERRIDE per audit chain trace_id=plan-2026-10-11-0742 F.7.
   // Default ok:false when a HOLD/VOID verdict is present — invocationLog
   // MUST NOT persist a kernel refusal as execution success.
-  const okFlag = opts.ok !== false && opts.verdict !== "HOLD" && opts.verdict !== "VOID";
+  const denial = isDenialVerdict(opts.verdict);
+  const okFlag = opts.ok !== false && !denial;
   const rec: Record<string, unknown> = {
     ts: new Date(now).toISOString().slice(0, 19) + "Z",
     organ: ORGAN,
     tool,
     actor_id: opts.actorId ?? null,
     ok: okFlag,
-    can_claim_success: opts.can_claim_success ?? (opts.verdict !== "HOLD" && opts.verdict !== "VOID"),
+    can_claim_success: opts.can_claim_success ?? (okFlag && !denial),
     verdict: opts.verdict ?? null,
     gate: opts.gate ?? null,
     // E5 (FEDERATION_REALITY_DISTILLATION 2026-10-19): governance semantics stay
@@ -242,6 +250,62 @@ function readSession(args: unknown): string | null {
   }
 }
 
+export interface GovernanceOutcome {
+  verdict: string | null;
+  gate: string | null;
+  governanceVerdict: string | null;
+  refusalCause: string | null;
+}
+
+/** Bound on a JSON text block we are willing to parse for a verdict label. */
+const ENVELOPE_MAX_CHARS = 16 * 1024;
+
+/**
+ * Read the governance verdict a gated handler returned in its OWN envelope.
+ *
+ * The gates in interfaces/mcp/core.ts deny by RETURNING
+ *   { content: [{ type: "text", text: "{\"verdict\":\"HOLD\",\"gate\":\"FQ\",…}" }], isError: true }
+ * rather than throwing. The verdict is authoritative only when the tool itself
+ * serialized it. An ordinary runtime error envelope carries no verdict and must
+ * stay verdict-null — an error is never promoted to a constitutional verdict.
+ */
+export function extractGovernanceOutcome(result: unknown): GovernanceOutcome {
+  const out: GovernanceOutcome = { verdict: null, gate: null, governanceVerdict: null, refusalCause: null };
+  const take = (obj: unknown): void => {
+    if (!obj || typeof obj !== "object") return;
+    const o = obj as Record<string, unknown>;
+    const v = o.verdict ?? o.governance_verdict ?? o.governanceVerdict;
+    if (out.verdict === null && typeof v === "string" && v.trim()) out.verdict = v.trim();
+    const gv = o.governance_verdict ?? o.governanceVerdict ?? o.verdict;
+    if (out.governanceVerdict === null && typeof gv === "string" && gv.trim()) out.governanceVerdict = gv.trim();
+    const g = o.gate;
+    if (out.gate === null && typeof g === "string" && g.trim()) out.gate = g.trim();
+    const rc = o.refusal_cause ?? o.refusalCause;
+    if (out.refusalCause === null && typeof rc === "string" && rc.trim()) out.refusalCause = sanitizeRefusalCause(rc);
+  };
+  try {
+    const r = result as Record<string, unknown> | null;
+    if (!r || typeof r !== "object") return out;
+    take(r);
+    if (Array.isArray(r.content)) {
+      for (const item of r.content) {
+        if (!item || typeof item !== "object") continue;
+        const it = item as Record<string, unknown>;
+        if (it.type !== "text" || typeof it.text !== "string") continue;
+        if (it.text.length > ENVELOPE_MAX_CHARS) continue;
+        try {
+          take(JSON.parse(it.text));
+        } catch {
+          /* plain-text body — not a governance envelope */
+        }
+      }
+    }
+  } catch {
+    /* extraction must never break the call it measures */
+  }
+  return out;
+}
+
 /**
  * Wrap a dispatched tool handler so every call leaves exactly one line.
  *
@@ -250,10 +314,14 @@ function readSession(args: unknown): string | null {
  * http:7072 gated, http:7071 in-process) — all of them end at the handler
  * stored in the SDK tool registry.
  *
+ * Verdict hole closed here: the gates deny by RETURNING an envelope, so
+ * without extraction the row kept `verdict: null` while `ok` could stay true.
+ * Now a denial carries its verdict + gate, `ok` falls, and `can_claim_success`
+ * falls with it. An ordinary runtime error still records verdict:null.
+ *
  * Semantics preserved: the result is returned untouched, thrown errors are
  * re-thrown untouched, and the log runs in `finally` so denials and failures
- * are receipted too. `ok` is false when the dispatch threw or when the
- * handler returned an isError result.
+ * are receipted too.
  */
 export function withInvocationLog<A = unknown, R = unknown>(
   toolName: string,
@@ -263,8 +331,10 @@ export function withInvocationLog<A = unknown, R = unknown>(
     const startedAt = Date.now();
     let ok = true;
     let errorLabel: string | null = null;
+    let outcome: GovernanceOutcome | null = null;
     try {
       const result = await handler(args, ctx);
+      outcome = extractGovernanceOutcome(result);
       if (result && typeof result === "object" && (result as { isError?: unknown }).isError === true) {
         ok = false;
         errorLabel = "TOOL_RESULT_IS_ERROR";
@@ -276,12 +346,20 @@ export function withInvocationLog<A = unknown, R = unknown>(
       errorLabel = (err as { name?: string })?.name ?? "Error";
       throw err;
     } finally {
+      const verdict = outcome?.verdict ?? null;
+      const denial = isDenialVerdict(verdict);
+      const settledOk = ok && !denial;
       logInvocation(toolName, {
         actorId: readActor(args),
         sessionId: readSession(args),
-        ok,
+        ok: settledOk,
+        can_claim_success: settledOk,
         durationMs: Date.now() - startedAt,
         error: errorLabel,
+        verdict,
+        gate: outcome?.gate ?? null,
+        governanceVerdict: outcome?.governanceVerdict ?? verdict,
+        refusalCause: outcome?.refusalCause ?? null,
       });
     }
   };
