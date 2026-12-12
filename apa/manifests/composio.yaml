@@ -52,6 +52,7 @@ accounts:
     primary-gmail: "arif-federation primary Gmail"
     primary-github: "arif-federation primary GitHub"
     primary-reddit: "u/isoman (Reddit)"
+    primary-threads: "@arifos official Threads organizational profile"
 
 # ── Execution (ACT-governed) ───────────────────
 
@@ -245,6 +246,63 @@ capabilities:
     account_alias: primary-gmail
     band: mutate
 
+  # Threads (Meta) — Human Reality Edge, OBSERVE-first
+  social.threads.profile:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_GET_MY_PROFILE
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.limits:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_GET_PUBLISHING_LIMITS
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.posts.list:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_LIST_MY_POSTS
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.mentions.list:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_LIST_MY_MENTIONS
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.replies.list:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_LIST_POST_REPLIES
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.insights.post:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_GET_POST_INSIGHTS
+    account_alias: primary-threads
+    band: observe
+
+  social.threads.post:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_CREATE_POST
+    account_alias: primary-threads
+    band: external_consequence
+
+  social.threads.reply:
+    provider: composio
+    toolkit: threads
+    tool: THREADS_CREATE_REPLY
+    account_alias: primary-threads
+    band: external_consequence
+
 # ── Replaceability ──────────────────────────────
 # Composio is replaceable. The constitution governs the capability,
 # not a vendor tool name.
@@ -257,3 +315,6 @@ replaceability:
   social.reddit.browse:
     - reddit_api_adapter
     - composio_reddit_adapter
+  social.threads.profile:
+    - threads_api_adapter
+    - composio_threads_adapter

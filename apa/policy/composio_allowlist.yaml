@@ -9,8 +9,8 @@
 #
 # Any tool NOT in this allowlist is HARD-BLOCKED (fail-closed).
 
-version: "1.0.0"
-last_updated: 2026-07-19
+version: "1.1.0"
+last_updated: 2026-12-13
 server_id: "6e892839-a047-4611-8b1e-eea39b81a1c6"
 
 # ═══════════════════════════════════════════════════
@@ -60,6 +60,16 @@ band_observe:
   calendar:
     - GOOGLECALENDAR_LIST_EVENTS
     - GOOGLECALENDAR_GET_EVENT
+
+  threads:
+    - THREADS_GET_MY_PROFILE
+    - THREADS_GET_PUBLISHING_LIMITS
+    - THREADS_LIST_MY_POSTS
+    - THREADS_LIST_MY_MENTIONS
+    - THREADS_LIST_POST_REPLIES
+    - THREADS_GET_POST
+    - THREADS_GET_POST_INSIGHTS
+    - THREADS_GET_PROFILE_INSIGHTS
 
 # ═══════════════════════════════════════════════════
 # Band 2 — MUTATE
@@ -117,6 +127,10 @@ band_external:
   calendar:
     - GOOGLECALENDAR_DELETE_EVENT
 
+  threads:
+    - THREADS_CREATE_POST
+    - THREADS_CREATE_REPLY
+
 # ═══════════════════════════════════════════════════
 # HARD-BLOCKED (fail-closed)
 # These tools are NEVER exposed, even if Composio
@@ -128,4 +142,7 @@ hard_blocked:
     - any_remote_bash
     - any_remote_workbench
     - any_unmapped_tool
+    - THREADS_DELETE_POST
+    - THREADS_CREATE_AND_SHARE_POST
+    - THREADS_REPOST_POST
   note: "Any tool NOT in bands above is hard-blocked by default (fail-closed)."
