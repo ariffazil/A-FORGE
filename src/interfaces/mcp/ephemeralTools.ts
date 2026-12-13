@@ -131,11 +131,11 @@ export function registerEphemeralTools(server: McpServer): void {
       existing_tools: z.array(z.string()).optional().describe("List of currently available tools (inspect_gap mode)"),
       // generate
       template_id: z.string().optional().describe("Template ID to instantiate (generate mode). Use list_templates to discover."),
-      template_params: z.record(z.unknown()).optional().describe("Parameters to bind to the template (generate mode)"),
+      template_params: z.record(z.string(), z.unknown()).optional().describe("Parameters to bind to the template (generate mode)"),
       mission_intent: z.string().optional().describe("What mission this tool serves (generate mode)"),
       // sandbox_test / invoke / verify / retire
       tool_id: z.string().optional().describe("Ephemeral tool ID (sandbox_test, invoke, verify, retire modes)"),
-      invoke_args: z.record(z.unknown()).optional().describe("Arguments to pass to the ephemeral tool (invoke mode)"),
+      invoke_args: z.record(z.string(), z.unknown()).optional().describe("Arguments to pass to the ephemeral tool (invoke mode)"),
       // governance
       session_id: z.string().optional().describe("Governing session"),
       actor_id: z.string().optional().describe("Calling agent"),

@@ -795,6 +795,14 @@ export async function gateToolIngress(
     sessionFallbackToken?: string | null;
     /** D1: the class the caller gated on (classifyTool), stamped into the row */
     actionClass?: string;
+    /** FI-010 causal correlation identifiers (never fabricated when absent) */
+    correlation?: {
+      binding_id?: string;
+      consent_id?: string;
+      seal_verdict_id?: string;
+      receipt_id?: string;
+      execution_state?: string;
+    };
   } = {},
 ): Promise<ActGateResult | { ok: true; skipped: true }> {
   // D1: the caller (mcp/core.ts) already classified the call with
@@ -816,6 +824,16 @@ export async function gateToolIngress(
     (typeof args.actor === "string" && args.actor) ||
     null;
 
+  const strField = (k: string): string =>
+    typeof args?.[k] === "string" ? (args[k] as string).trim() : "";
+  const correlation = {
+    binding_id: opts.correlation?.binding_id || strField("f6_binding_id") || strField("binding_id"),
+    consent_id: opts.correlation?.consent_id || strField("consent_scope_id") || strField("consent_id"),
+    seal_verdict_id: opts.correlation?.seal_verdict_id || strField("seal_verdict_id"),
+    receipt_id: opts.correlation?.receipt_id || strField("receipt_id"),
+    execution_state: opts.correlation?.execution_state || strField("execution_state"),
+  };
+
   if (extraction.status === "AMBIGUOUS") {
     emitDecisionEvent({
       action_class: actionClass,
@@ -824,6 +842,7 @@ export async function gateToolIngress(
       act_source_count: extraction.source_count,
       act_unique_tokens: extraction.unique_fingerprints,
       extraction_locations: extraction.sources.map(s => s.location),
+      ...correlation,
     });
     return {
       ok: false,
@@ -856,6 +875,7 @@ export async function gateToolIngress(
           act_fingerprint: opts.sessionFallbackToken
             ? `sha256:${crypto.createHash("sha256").update(opts.sessionFallbackToken).digest("hex").slice(0, 16)}`
             : "",
+          ...correlation,
         });
         return verified;
       }
@@ -866,6 +886,7 @@ export async function gateToolIngress(
         action_class: actionClass,
         tool: toolName, decision: "REJECT", reason_code: "ACT_REQUIRED",
         actor_id: actor || undefined, require_act: true,
+        ...correlation,
       });
       return {
         ok: false,
@@ -879,6 +900,7 @@ export async function gateToolIngress(
       action_class: actionClass,
       tool: toolName, decision: "ALLOW", reason_code: "OK_NO_ACT_OBSERVE",
       actor_id: actor || undefined, require_act: false,
+      ...correlation,
     });
     return { ok: true, skipped: true };
   }
@@ -898,6 +920,7 @@ export async function gateToolIngress(
       act_source_count: extraction.source_count,
       act_unique_tokens: extraction.unique_fingerprints,
       extraction_locations: extraction.sources.map(s => s.location),
+      ...correlation,
     });
     return { ...verified, extraction };
   }
@@ -910,6 +933,7 @@ export async function gateToolIngress(
     act_source_count: extraction.source_count,
     act_unique_tokens: extraction.unique_fingerprints,
     extraction_locations: extraction.sources.map(s => s.location),
+    ...correlation,
   });
   return verified;
 }
@@ -939,6 +963,11 @@ interface DecisionEvent {
   registry_source: string;
   registry_known: boolean;
   extraction_locations: string[];
+  binding_id: string;
+  consent_id: string;
+  seal_verdict_id: string;
+  receipt_id: string;
+  execution_state: string;
   meta: Record<string, unknown>;
 }
 
@@ -964,11 +993,24 @@ function emitDecisionEvent(opts: {
   act_unique_tokens?: number;
   extraction_locations?: string[];
   trace_id?: string;
+  binding_id?: string;
+  consent_id?: string;
+  seal_verdict_id?: string;
+  receipt_id?: string;
+  execution_state?: string;
 }): void {
   try {
+    const dir = process.env.ACT_DECISION_EVENT_DIR || ACT_DECISION_EVENT_DIR;
     const day = new Date().toISOString().slice(0, 10);
-    const filePath = path.join(ACT_DECISION_EVENT_DIR, `act_decisions_${day}.jsonl`);
-    fs.mkdirSync(ACT_DECISION_EVENT_DIR, { recursive: true });
+    const filePath = path.join(dir, `act_decisions_${day}.jsonl`);
+    fs.mkdirSync(dir, { recursive: true });
+
+    const correlationMeta: Record<string, string> = {};
+    if (opts.binding_id) correlationMeta.binding_id = opts.binding_id;
+    if (opts.consent_id) correlationMeta.consent_id = opts.consent_id;
+    if (opts.seal_verdict_id) correlationMeta.seal_verdict_id = opts.seal_verdict_id;
+    if (opts.receipt_id) correlationMeta.receipt_id = opts.receipt_id;
+    if (opts.execution_state) correlationMeta.execution_state = opts.execution_state;
 
     const event: DecisionEvent = {
       schema: "act_decision_event.v1",
@@ -990,7 +1032,12 @@ function emitDecisionEvent(opts: {
       registry_source: "actIngress.ts",
       registry_known: true,
       extraction_locations: opts.extraction_locations || [],
-      meta: {},
+      binding_id: opts.binding_id || "",
+      consent_id: opts.consent_id || "",
+      seal_verdict_id: opts.seal_verdict_id || "",
+      receipt_id: opts.receipt_id || "",
+      execution_state: opts.execution_state || "",
+      meta: Object.keys(correlationMeta).length > 0 ? { correlation: correlationMeta } : {},
     };
 
     const line = JSON.stringify(event, Object.keys(event).sort()) + "\n";

@@ -193,7 +193,7 @@ export const GovernanceStageParamsSchema = z.object({
     .describe("Target of the operation (file path, organ name, service, etc.)"),
   
   /** Optional key-value parameters for the operation */
-  params: z.record(z.unknown()).optional()
+  params: z.record(z.string(), z.unknown()).optional()
     .describe("Optional parameters for the operation"),
 });
 
@@ -264,7 +264,7 @@ export const ForgeStageRequestSchema = z.object({
   target: z.string().min(1).max(500).optional()
     .describe("Target of the operation (governance mode)"),
   
-  params: z.record(z.unknown()).optional()
+  params: z.record(z.string(), z.unknown()).optional()
     .describe("Key-value parameters (governance mode)"),
 }).refine(
   (data) => {

@@ -27,7 +27,7 @@
  * compare-and-set semantics; a transition from a stale baseline is rejected).
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -97,8 +97,18 @@ function loadPolicyTable(): PolicyTable {
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = dirname(__filename);
     // The policy file lives outside the src tree at a fixed location.
-    // From dist/src/domain/governance/ -> dist/src/domain/ -> dist/src/ -> dist/ -> A-FORGE/ -> root/ -> forge_work/
-    const policyPath = join(__dirname, "..", "..", "..", "..", "..", "forge_work", "forbidden_transitions_v0", "forbidden_transitions.json");
+    // Support both primary repo (/root/A-FORGE/dist/...) and isolated worktrees (/root/worktrees/<lane>/A-FORGE/dist/...)
+    const candidates = [
+      join(__dirname, "..", "..", "..", "..", "..", "forge_work", "forbidden_transitions_v0", "forbidden_transitions.json"),
+      process.env.FORGE_WORK_DIR
+        ? join(process.env.FORGE_WORK_DIR, "forbidden_transitions_v0", "forbidden_transitions.json")
+        : "",
+      "/root/forge_work/forbidden_transitions_v0/forbidden_transitions.json",
+    ].filter(Boolean);
+    const policyPath = candidates.find((p) => existsSync(p));
+    if (!policyPath) {
+      throw new Error(`Policy table not found in candidates: ${candidates.join(", ")}`);
+    }
     const raw = readFileSync(policyPath, "utf-8");
     const parsed = JSON.parse(raw);
 

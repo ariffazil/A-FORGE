@@ -155,8 +155,8 @@ export const TtlSpecSchema = z.object({
 export const CapabilityAbiSchema = z.object({
   capability_id: z.string().min(1),               // forge_<verb>_<noun>
   intent: z.string().min(10).max(2000),
-  input_schema: z.record(z.unknown()),            // JSON-Schema-like object
-  output_schema: z.record(z.unknown()),
+  input_schema: z.record(z.string(), z.unknown()),            // JSON-Schema-like object
+  output_schema: z.record(z.string(), z.unknown()),
   authority_class: AuthorityClassSchema,
   side_effects: z.array(z.string()).default([]),
   data_classification: DataClassificationSchema,
