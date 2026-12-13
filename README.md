@@ -308,7 +308,7 @@ CI gates on every merge: **agentic-ci** (build/test/conformance) · **a-forge-bo
 | Ports | API 7071 · MCP 7072 |
 | Unit | aforge units |
 | Authority ceiling | EXECUTE_AFTER_SEAL |
-| Public MCP | https://mcp.arif-fazil.com/mcp |
+| Public MCP | https://mcp.arif-fazil.com/mcp is the **arifOS kernel** endpoint. A-FORGE has no public endpoint: external calls are refused by design, and governed execution is reached through the kernel. |
 | Federation overview | The whole federation in plain language: [arifOS README](https://github.com/ariffazil/arifOS/blob/main/README.md), section "One federation, distinct responsibilities". The ratified boundaries are in [FEDERATION_CONTRACT.md](https://github.com/ariffazil/arifOS/blob/main/FEDERATION_CONTRACT.md). |
 | Agent discovery (A2A) | https://aaa.arif-fazil.com/.well-known/agent.json - AAA owns the federation's single discovery card; no component publishes a competing copy |
 | Flow graph | [FEDERATION_CONTRACT.md](https://github.com/ariffazil/arifOS/blob/main/FEDERATION_CONTRACT.md) section 4 authority chain and section 2 organ map (ratified, public). The older link to AAA's own mirror was not publicly readable (checked 2026-12-13). |
