@@ -28,6 +28,10 @@ import { promises as fs } from "node:fs";
 import { computeDecisionField } from "./decisionField.js";
 import { consultScars, fingerprintIntent, sealScar } from "./scarLaw.js";
 import { getSkillRegistry } from "./skillRegistry.js";
+import {
+  canonicalJson,
+  verifyExecutionBinding,
+} from "../../../infrastructure/governance/bindingVerifier.js";
 import type { ForgeSkillRequest, ForgeSkillResult, SkillManifest } from "./types.js";
 
 const RUNTIME_DIR = "/root/A-FORGE/.runtime/skills/";
@@ -208,17 +212,42 @@ Do NOT include markdown. Do NOT include explanations. ONLY the JSON.`;
 export async function forgeSkill(
   req: ForgeSkillRequest,
 ): Promise<ForgeSkillResult> {
-  // Step 0: Irreversible domain gate — F13 SOVEREIGN
+  // Step 0: Irreversible domain & execution-binding gate — F13/F6
+  // Never trust bare non-empty `seal_verdict_id` truthiness; verify binding
+  // authenticity, actor, action, resource, expiry, revocation, nonce, and hash.
   const irreversibleDomains = ["arifos"];
-  if (irreversibleDomains.includes(req.domain) && !req.seal_verdict_id) {
-    return {
-      status: "DORMANT",
-      decision_field: { Q: 0, V: 0, Psi: 0, Phi: 0, G: 0, verdict: "DORMANT", rationale: [] },
-      scars_consulted: 0,
-      haram_findings: 0,
-      llm_used: false,
-      message: `F13 SOVEREIGN: domain '${req.domain}' requires seal_verdict_id from arifOS`,
-    };
+  const requiresBindingVerification =
+    irreversibleDomains.includes(req.domain) ||
+    req.execute_after_register === true ||
+    Boolean(req.f6_binding_id);
+  if (requiresBindingVerification) {
+    const verifier = req.bindingVerifier ?? verifyExecutionBinding;
+    const verification = await verifier({
+      binding_id: req.f6_binding_id,
+      seal_verdict_id: req.seal_verdict_id,
+      actor_id: req.actor_id,
+      action: "forge_skill",
+      resource: `skill:${req.domain}:${req.target_tool_name ?? "generated"}`,
+      scope: "arif_forge",
+      manifest: canonicalJson({
+        intent: req.intent,
+        domain: req.domain,
+        target_tool_name: req.target_tool_name ?? null,
+      }),
+      approved_action_hash: req.approved_action_hash,
+      act_token: req.act_token,
+      consume_nonce: true,
+    });
+    if (!verification.ok) {
+      return {
+        status: "DORMANT",
+        decision_field: { Q: 0, V: 0, Psi: 0, Phi: 0, G: 0, verdict: "DORMANT", rationale: [] },
+        scars_consulted: 0,
+        haram_findings: 0,
+        llm_used: false,
+        message: `F13/F6 AUTHORITY REJECTED (${verification.decision}): ${verification.reason}`,
+      };
+    }
   }
 
   // Step 1: Consult Scar Law — what failures should constrain this generation?

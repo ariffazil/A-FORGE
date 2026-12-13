@@ -109,12 +109,22 @@ export type ForgeSkillResult = {
   expires_at?: string;
 };
 
+import type {
+  BindingVerifyRequest,
+  BindingVerifyResult,
+} from "../../../infrastructure/governance/bindingVerifier.js";
+
 export type ForgeSkillRequest = {
   intent: string;                // natural language — what capability is needed
   domain: SkillDomain;
   target_tool_name?: string;     // optional — auto-suggested if absent
   actor_id: string;
   seal_verdict_id?: string;      // arifOS judgment — required for irreversible domains
+  f6_binding_id?: string;        // execution-time F6 AuthorityBinding ID
+  approved_action_hash?: string; // SHA-256 of approved manifest/action
+  consent_scope_id?: string;     // optional consent scope correlation
+  act_token?: string;            // optional bearer ACT for caller authentication
+  bindingVerifier?: (req: BindingVerifyRequest) => Promise<BindingVerifyResult>;
   execute_after_register?: boolean; // default false — return code for review
   session_id?: string;           // governing session
 };

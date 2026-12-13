@@ -1111,6 +1111,12 @@ export function registerSkillTools(server: McpServer): void {
       session_id: z.string().optional(),
       seal_verdict_id: z.string().optional()
         .describe("arifOS seal verdict (required for arifos domain or execute_after_register)"),
+      f6_binding_id: z.string().optional()
+        .describe("F6 AuthorityBinding ID issued by arif_judge (verified at execution time)"),
+      approved_action_hash: z.string().optional()
+        .describe("SHA-256 of approved forge_skill manifest payload"),
+      consent_scope_id: z.string().optional()
+        .describe("Consent ledger scope_id when human consent applies"),
       staging: z.boolean().default(false)
         .describe("If true, stage the generated skill for mesa/Landauer scan before production registration"),
       revision_kind: z.enum(["harness_revision"]).optional()
@@ -1120,28 +1126,21 @@ export function registerSkillTools(server: McpServer): void {
     },
     async (args) => {
       try {
-        // F8 LAW: arifos domain requires arifOS seal verdict (F13 SOVEREIGN)
-        if (args.domain === "arifos" && !args.seal_verdict_id) {
-          return {
-            content: [{
-              type: "text" as const,
-              text: JSON.stringify({
-                status: "DORMANT",
-                verdict: "DORMANT",
-                domain: args.domain,
-                message: "F13 SOVEREIGN: arifos domain requires seal_verdict_id from arifOS arif_judge+arif_seal. Cannot forge tools that touch the constitutional kernel.",
-              }, null, 2),
-            }],
-            isError: true,
-          };
-        }
-
         // Phase 2: LLM wired via TokenRouter (MiniMax primary → deepseek → groq).
         // args.llm_endpoint is now deprecated — kept for backward compat only.
         if (args.llm_endpoint) {
           console.warn("[forge_skill] llm_endpoint param is deprecated — LLM is now wired via TokenRouter/providers.yml");
         }
 
+        const actToken =
+          typeof (args as Record<string, unknown>).session_token === "string"
+            ? String((args as Record<string, unknown>).session_token)
+            : typeof (args as Record<string, unknown>).act === "string"
+              ? String((args as Record<string, unknown>).act)
+              : undefined;
+
+        // Single canonical verification & atomic nonce consumption chokepoint
+        // runs inside forgeSkill() Step 0 (no duplicate check or bypass lambda).
         const result = await forgeSkill({
           intent: args.intent,
           domain: args.domain as SkillDomain,
@@ -1150,6 +1149,10 @@ export function registerSkillTools(server: McpServer): void {
           actor_id: args.actor_id,
           session_id: args.session_id,
           seal_verdict_id: args.seal_verdict_id,
+          f6_binding_id: args.f6_binding_id,
+          approved_action_hash: args.approved_action_hash,
+          consent_scope_id: args.consent_scope_id,
+          act_token: actToken,
         });
 
         // ── Staging gate: mesa-scan + Landauer check before production ──

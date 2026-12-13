@@ -15,7 +15,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
@@ -31,13 +31,28 @@ import {
 
 // ---- Test fixtures ----
 
-/** Load the canonical policy table for test expectations. */
-function loadPolicyTable(): { version: string; edges: Array<{ id: string; source: string; target: string }> } {
+/** Resolve forbidden_transitions.json across primary repo and isolated worktrees. */
+function resolvePolicyPath(upLevels: number): string {
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = dirname(__filename);
-  // From dist/test/ -> dist/ -> A-FORGE/ -> root/ -> forge_work/
-  const policyPath = join(__dirname, "..", "..", "..", "forge_work", "forbidden_transitions_v0", "forbidden_transitions.json");
-  const raw = readFileSync(policyPath, "utf-8");
+  const relSegments = Array.from({ length: upLevels }, () => "..");
+  const candidates = [
+    join(__dirname, ...relSegments, "forge_work", "forbidden_transitions_v0", "forbidden_transitions.json"),
+    process.env.FORGE_WORK_DIR
+      ? join(process.env.FORGE_WORK_DIR, "forbidden_transitions_v0", "forbidden_transitions.json")
+      : "",
+    "/root/forge_work/forbidden_transitions_v0/forbidden_transitions.json",
+  ].filter(Boolean);
+  const policyPath = candidates.find((p) => existsSync(p));
+  if (!policyPath) {
+    throw new Error(`Could not locate forbidden_transitions.json in candidates: ${candidates.join(", ")}`);
+  }
+  return policyPath;
+}
+
+/** Load the canonical policy table for test expectations. */
+function loadPolicyTable(): { version: string; edges: Array<{ id: string; source: string; target: string }> } {
+  const raw = readFileSync(resolvePolicyPath(3), "utf-8");
   const parsed = JSON.parse(raw);
   return { version: parsed.version, edges: parsed.edges.map((e: any) => ({ id: e.id, source: e.source, target: e.target })) };
 }
@@ -315,11 +330,7 @@ test("(6) Null/undefined input fields yield DENY_MALFORMED_TRANSITION (fail clos
 test("(7) Policy table mutation detection — table hash is stable", () => {
   // This test captures the current policy table content hash.
   // If the table is mutated (edges added/removed/changed), this test fails.
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = dirname(__filename);
-  // From dist/test/ -> dist/ -> A-FORGE/ -> root/ -> forge_work/
-  const policyPath = join(__dirname, "..", "..", "..", "forge_work", "forbidden_transitions_v0", "forbidden_transitions.json");
-  const raw = readFileSync(policyPath, "utf-8");
+  const raw = readFileSync(resolvePolicyPath(3), "utf-8");
 
   // Compute a simple deterministic hash of the canonical edge list.
   const parsed = JSON.parse(raw);
