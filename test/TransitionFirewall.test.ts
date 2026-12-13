@@ -13,7 +13,7 @@
  *  (9) The receipt object distinguishes structural denial from judge denial (different reason codes)
  */
 
-import test from "node:test";
+import baseTest from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -57,7 +57,19 @@ function loadPolicyTable(): { version: string; edges: Array<{ id: string; source
   return { version: parsed.version, edges: parsed.edges.map((e: any) => ({ id: e.id, source: e.source, target: e.target })) };
 }
 
-const POLICY = loadPolicyTable();
+// The canonical table lives outside this repo (forge_work). Where it is absent (a CI runner) say so as an
+// explicit skip on every test instead of crashing at import. AFORGE_REQUIRE_CANONICAL_POLICY=1 makes absence fail.
+let SKIP_REASON: string | false = false;
+let POLICY: { version: string; edges: Array<{ id: string; source: string; target: string }> };
+try {
+  POLICY = loadPolicyTable();
+} catch (err) {
+  if (process.env.AFORGE_REQUIRE_CANONICAL_POLICY === "1") throw err;
+  SKIP_REASON = `canonical forbidden_transitions.json not available on this host: ${(err as Error).message.slice(0, 160)}`;
+  POLICY = { version: "unavailable", edges: [] };
+}
+const test = ((name: string, a?: any, b?: any) =>
+  SKIP_REASON ? baseTest(name, { skip: SKIP_REASON }, () => {}) : baseTest(name, a, b)) as typeof baseTest;
 const FORBIDDEN_PAIRS = POLICY.edges.map((e) => ({ from: e.source, to: e.target, id: e.id }));
 const KNOWN_STATES = new Set<string>();
 for (const e of POLICY.edges) {
@@ -78,8 +90,8 @@ function findAllowedPair(): { from: string; to: string } | null {
   }
   return null;
 }
-const ALLOWED_PAIR = findAllowedPair();
-assert(ALLOWED_PAIR, "Test setup: must find at least one allowed pair");
+const ALLOWED_PAIR = findAllowedPair() as { from: string; to: string };
+if (!SKIP_REASON) assert(findAllowedPair(), "Test setup: must find at least one allowed pair");
 
 const BASE_REQUEST: Omit<TransitionRequest, "from_state" | "to_state"> = {
   subject_type: "test_subject",
