@@ -2162,7 +2162,7 @@ export function registerGatewayTools(server: McpServer): void {
       domain: z.string().optional(),
       path: z.string().optional(),
     })).optional().describe("Cookies to set before navigation"),
-    headers: z.record(z.string()).optional().describe("Additional HTTP headers for the request"),
+    headers: z.record(z.string(), z.string()).optional().describe("Additional HTTP headers for the request"),
     download: z.boolean().default(false).describe("Download URL content to /tmp/forge-downloads/"),
     request_id: z.string().describe("Caller request ID"),
   }, handleForgeWebExtract);

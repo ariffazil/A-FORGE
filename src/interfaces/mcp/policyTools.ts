@@ -84,14 +84,14 @@ export function registerPolicyTools(server: McpServer): void {
       actor_id: z.string().optional().describe("Actor performing the operation"),
       // For check mode
       tool_name: z.string().optional().describe("Tool to check, e.g. 'postgres_query'"),
-      arguments: z.record(z.any()).optional().describe("Planned tool arguments"),
+      arguments: z.record(z.string(), z.any()).optional().describe("Planned tool arguments"),
       // For set / remove modes
       policy_id: z.string().optional().describe("Policy ID to set or remove"),
       // For set mode
       role: z.string().optional().describe("Role label"),
       description: z.string().optional().describe("Policy description"),
       allow_by_default: z.boolean().optional().describe("Allow by default flag"),
-      allowed_mcp_servers: z.record(z.any()).optional().describe("Allowed servers map"),
+      allowed_mcp_servers: z.record(z.string(), z.any()).optional().describe("Allowed servers map"),
       denied_mcp_servers: z.array(z.string()).optional().describe("Denied servers array"),
     },
     async ({ mode, actor_id, tool_name, arguments: plannedArgs, policy_id, role, description, allow_by_default, allowed_mcp_servers, denied_mcp_servers }) => {

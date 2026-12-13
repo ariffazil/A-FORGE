@@ -2475,7 +2475,7 @@ export function registerPredictTools(server: McpServer): void {
     {
       domain: z.enum(["geox", "wealth", "auto"]).default("auto").describe("Simulation target organ"),
       proposed_action: z.string().min(5).describe("Description of the candidate action/plan to simulate (e.g. 'drill prospect X in basin Y')"),
-      params: z.record(z.any()).optional().describe("Domain-specific prediction parameters (e.g. {initial_value, growth_rate} for wealth MC)"),
+      params: z.record(z.string(), z.any()).optional().describe("Domain-specific prediction parameters (e.g. {initial_value, growth_rate} for wealth MC)"),
       mode: z.string().optional().describe("Override: for geox 'prospect_evaluate'|'model'; for wealth 'monte_carlo'|'emv'|'npv'|'wisdom'"),
       actor_id: z.string().optional(),
       session_id: z.string().optional(),
@@ -2757,7 +2757,7 @@ export function registerCognitionTools(server: McpServer): void {
     "Run metabolic cycle on a goal: adjust risk/constraint weights based on task outcomes. Failed tasks → risk ×1.2, constraint ×1.2. Returns updated G and C_dark.",
     {
       goal_id: z.string().min(3).describe("Goal ID from forge_apex_encode"),
-      outcomes: z.record(z.boolean()).describe("Per-task outcomes: { task_id: true|false }"),
+      outcomes: z.record(z.string(), z.boolean()).describe("Per-task outcomes: { task_id: true|false }"),
       session_id: z.string().optional(),
     },
     async ({ goal_id, outcomes }) => {

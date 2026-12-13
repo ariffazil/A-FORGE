@@ -284,7 +284,7 @@ export const PipelineStatusSchema = z.object({
   error: z.string().optional(),
 
   /** Timestamps per stage */
-  timestamps: z.record(z.string()).optional(),
+  timestamps: z.record(z.string(), z.string()).optional(),
 
   /** Pipeline started at */
   started_at: z.string().datetime(),

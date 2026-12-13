@@ -15,7 +15,7 @@ export const VerificationRequestSchema = z.object({
   success_criteria: z.array(z.string()).describe("What must be true for the action to be considered successful"),
   mutation_receipt: z.string().describe("Reference to the execution receipt (forge_execute output)"),
   executor_identity: z.string().describe("Identity hash of the executor (A-FORGE)"),
-  target_state: z.record(z.unknown()).describe("Key-value pairs describing expected post-execution state"),
+  target_state: z.record(z.string(), z.unknown()).describe("Key-value pairs describing expected post-execution state"),
   permitted_observation_tools: z.array(z.string()).default(["forge_filesystem", "forge_shell", "forge_health_check"]),
   freshness_requirement: z.number().default(60).describe("Maximum age in seconds for evidence to be considered fresh"),
 });
@@ -28,7 +28,7 @@ export const VerificationResultSchema = z.object({
   verifier_independence_proof: z.string().describe("Proof that verifier ≠ executor (identity hash comparison)"),
   observed_at: z.string().describe("ISO-8601 timestamp of observation"),
   residual_uncertainty: z.number().min(0).max(1).describe("0.0 = certain, 1.0 = completely uncertain"),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type VerificationRequest = z.infer<typeof VerificationRequestSchema>;

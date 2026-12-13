@@ -369,7 +369,7 @@ export const ForgeVisualQAInput = z.object({
     min_contrast_ratio: z.number().optional(),
     required_elements: z.array(z.string()).optional(),
     max_deviation_score: z.number().default(0.1),
-    custom_rules: z.record(z.unknown()).optional(),
+    custom_rules: z.record(z.string(), z.unknown()).optional(),
   }),
 
   /** Maximum iterations before HARD_FAULT */
@@ -379,9 +379,8 @@ export const ForgeVisualQAInput = z.object({
   prev_deviation_count: z.number().default(0),
 
   /** Scar database query function (injected) */
-  scar_query_fn: z.function()
-    .args(z.string())
-    .returns(z.promise(z.unknown().nullable()))
+  scar_query_fn: z
+    .custom<(query: string) => Promise<unknown | null>>((val) => typeof val === "function")
     .optional(),
 });
 export type ForgeVisualQAInput = z.infer<typeof ForgeVisualQAInput>;

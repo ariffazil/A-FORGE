@@ -169,7 +169,7 @@ export const GovernanceStageParamsSchema = z.object({
     .describe("Natural-language description of the intended operation"),
   target: z.string().min(1).max(500)
     .describe("Target of the operation (file path, organ name, service, etc.)"),
-  params: z.record(z.unknown()).optional()
+  params: z.record(z.string(), z.unknown()).optional()
     .describe("Optional key-value parameters for the operation"),
 });
 
@@ -221,7 +221,7 @@ export const ForgeStageRequestSchema = z.object({
     .describe("Natural-language intent (governance mode)"),
   target: z.string().min(1).max(500).optional()
     .describe("Target of the operation (governance mode)"),
-  params: z.record(z.unknown()).optional()
+  params: z.record(z.string(), z.unknown()).optional()
     .describe("Key-value parameters (governance mode)"),
 }).refine(
   (data) => {

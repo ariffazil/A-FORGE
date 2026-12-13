@@ -212,12 +212,12 @@ Do NOT include markdown. Do NOT include explanations. ONLY the JSON.`;
 export async function forgeSkill(
   req: ForgeSkillRequest,
 ): Promise<ForgeSkillResult> {
-  // Step 0: Irreversible domain & execution-binding gate — F13/F6
+  // Step 0: Non-reversible domain & execution-binding gate — F13/F6
   // Never trust bare non-empty `seal_verdict_id` truthiness; verify binding
   // authenticity, actor, action, resource, expiry, revocation, nonce, and hash.
-  const irreversibleDomains = ["arifos"];
+  const gatedDomains = ["arifos"];
   const requiresBindingVerification =
-    irreversibleDomains.includes(req.domain) ||
+    gatedDomains.includes(req.domain) ||
     req.execute_after_register === true ||
     Boolean(req.f6_binding_id);
   if (requiresBindingVerification) {

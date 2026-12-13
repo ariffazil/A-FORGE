@@ -50,7 +50,13 @@ const TaskIRSchema = z.object({
     contradictions: z.array(z.string()).default([]),
     excluded_files: z.array(z.string()).default([]),
     candidate_files: z.array(z.string()).default([]),
-  }).default({}),
+  }).default({
+    observed: [],
+    hypotheses: [],
+    contradictions: [],
+    excluded_files: [],
+    candidate_files: [],
+  }),
   invariants: z.array(z.string()).default([]),
   prohibited_actions: z.array(z.string()).default([]),
   verification: z.object({
@@ -58,12 +64,21 @@ const TaskIRSchema = z.object({
     reproduce_commands: z.array(z.string()).default([]),
     quality_commands: z.array(z.string()).default([]),
     exit_criteria: z.array(z.string()).default([]),
-  }).default({}),
+  }).default({
+    baseline_commands: [],
+    reproduce_commands: [],
+    quality_commands: [],
+    exit_criteria: [],
+  }),
   budget: z.object({
     max_total_usd: z.number().nonnegative().default(0.75),
     max_premium_calls: z.number().int().nonnegative().default(2),
     max_repair_loops: z.number().int().nonnegative().default(3),
-  }).default({}),
+  }).default({
+    max_total_usd: 0.75,
+    max_premium_calls: 2,
+    max_repair_loops: 3,
+  }),
 });
 
 const LaneDispatchSchema = z.object({
@@ -94,12 +109,21 @@ const EvidenceSchema = z.object({
     reproduction: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
     regression: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
     relevant_suite: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
-  }).default({}),
+  }).default({
+    baseline: "UNKNOWN",
+    reproduction: "UNKNOWN",
+    regression: "UNKNOWN",
+    relevant_suite: "UNKNOWN",
+  }),
   quality: z.object({
     lint: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
     types: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
     secret_scan: z.enum(["PASS", "FAIL", "SKIPPED", "UNKNOWN"]).default("UNKNOWN"),
-  }).default({}),
+  }).default({
+    lint: "UNKNOWN",
+    types: "UNKNOWN",
+    secret_scan: "UNKNOWN",
+  }),
   model: z.object({
     alias: z.string(),
     provider: z.string().default("unknown"),
