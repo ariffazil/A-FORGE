@@ -232,7 +232,7 @@ CI gates on every merge: **agentic-ci** (build/test/conformance) · **a-forge-bo
 >
 > **DITEMPA BUKAN DIBERI** — *Forged, Not Given.*
 
-<!-- FEDERATION-STANDARD v2026-10-15 START :: 333-AGI audit :: source: organs.yaml + git + live probes -->
+<!-- FEDERATION-STANDARD v2026-12-13 START :: 333-AGI federation alignment :: source: earlier audit rows kept as written + live probes 2026-12-13 :: previous: v2026-10-15 333-AGI audit :: source: organs.yaml + git + live probes -->
 ## 🔗 Federation Identity
 | Field | Value |
 |---|---|
@@ -241,5 +241,7 @@ CI gates on every merge: **agentic-ci** (build/test/conformance) · **a-forge-bo
 | Unit | aforge units |
 | Authority ceiling | EXECUTE_AFTER_SEAL |
 | Public MCP | https://mcp.arif-fazil.com/mcp |
-| Flow graph | [FEDERATION.md](https://github.com/ariffazil/AAA/blob/main/FEDERATION.md) — peta semua organ + repo |
-<!-- FEDERATION-STANDARD v2026-10-15 END -->
+| Federation overview | The whole federation in plain language: [arifOS README](https://github.com/ariffazil/arifOS/blob/main/README.md), section "One federation, distinct responsibilities". The ratified boundaries are in [FEDERATION_CONTRACT.md](https://github.com/ariffazil/arifOS/blob/main/FEDERATION_CONTRACT.md). |
+| Agent discovery (A2A) | https://aaa.arif-fazil.com/.well-known/agent.json - AAA owns the federation's single discovery card; no component publishes a competing copy |
+| Flow graph | [FEDERATION_CONTRACT.md](https://github.com/ariffazil/arifOS/blob/main/FEDERATION_CONTRACT.md) section 4 authority chain and section 2 organ map (ratified, public). The older link to AAA's own mirror was not publicly readable (checked 2026-12-13). |
+<!-- FEDERATION-STANDARD v2026-12-13 END -->
