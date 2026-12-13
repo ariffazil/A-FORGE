@@ -1,7 +1,7 @@
 {
   "name": "@ariffazil/a-forge",
   "version": "2026.12.6",
-  "description": "A-FORGE \u2014 Constitutional Event-Sourced Agent Runtime. Planner/Executor/Verifier triad, policy engine, governed memory, and 888_HOLD human sovereignty gates.",
+  "description": "A-FORGE — Constitutional Event-Sourced Agent Runtime. Planner/Executor/Verifier triad, policy engine, governed memory, and 888_HOLD human sovereignty gates.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ariffazil/A-FORGE.git"
@@ -41,7 +41,7 @@
     "blessed": "^0.1.81",
     "blessed-contrib": "^4.11.0",
     "express": "^5.1.0",
-    "glob": "^11.0.2",
+    "glob": "^15.0.3",
     "hash-wasm": "^4.12.0",
     "jose": "^6.1.3",
     "jsdom": "^30.0.1",
