@@ -2,11 +2,11 @@
 
 <!-- SOT-MANIFEST
 federation_release: v2026.09.30-fix
-last_verified: 2026-11-14T07:37:42Z
-live_commit: 271047e5 (runtime-reported via :7072/health)
+last_verified: 2026-12-13T07:03:53Z
+live_commit: 0758dac (runtime-reported via :7072/health, 2026-12-13)
 sense_port: 7071 (healthy)
 forge_port: 7072 (healthy)
-tools_live: 99 (tools_listed via :7072/health · re-probed 2026-11-14) · 87 stateless
+tools_live: 99 (tools_listed via :7072/health · re-probed 2026-12-13) · 88 stateless
 authority_ceiling: 777_FORGE (execution only — never adjudicate)
 apex_zen: A2A delegates ⊥ MCP equips ⊥ ACT mutates ⊥ arifOS governs ⊥ F13 decides
 act_ingress: HMAC-SHA256 PATH PRESENT · end-to-end identity binding NOT proven (sessionGate verdict-string inference is an open defect — see generated block)
@@ -19,9 +19,9 @@ public_a2a_card: none by default — A-FORGE is actuator, not a public A2A mind
 <!-- GENERATED:CURRENT-STATE:BEGIN · source: scripts/generate_forge_state.py · never hand-edit -->
 > ### ⚠️ Current verified state — generated, never hand-edited
 >
-> **Runtime self-measurement** (`http://127.0.0.1:7072/health @2026-11-14T07:37:42Z`): **healthy** · commit `271047e5` · tools listed **99** (87 stateless) · authority ceiling `777_FORGE` · transport streamable-http.
+> **Runtime self-measurement** (`http://127.0.0.1:7072/health @2026-12-13T07:03:09Z`): **healthy** · commit `0758dac` · tools listed **99** (88 stateless) · authority ceiling `777_FORGE` · transport streamable-http.
 >
-> **Independent/hand audit** (2026-10-11, live re-probe by FI-008 (forge_registry_status + observed MUTATE-class call)): a MUTATE-class call without presented authority was stopped by A_THINK_GUARD (BUDGET: max_tools=0). Enforcement is **action class + budget — NOT a SEAL verdict binding**. **Audit follow-up (2026-10-19, code re-read):** two defects from that audit are already fixed in code — `invocationLog.ts` now writes `verdict`, `gate`, `can_claim_success` and defaults `ok:false` on HOLD/VOID; `sessionGate.ts` now verifies only `actor.actor_verified === true` (the `status=="resumed"` / `verdict=="SEAL"` inference is removed). **Still open:** `forgeShell.ts`, `mcp-bridge.ts`, and `interfaces/mcp/core.ts:1452` still infer identity/validity from `status=="PASS"/"resumed" || verdict=="SEAL"`; `mcp-bridge.ts` also defaults `scope_valid`/`replay_safe` to true when `meta.*` is absent; default session ids still use a `SEAL-` prefix; refusal-cause coverage in the ledger is not proven.
+> **Independent/hand audit** (2026-10-11, live re-probe by FI-008 (forge_registry_status + observed MUTATE-class call)): a MUTATE-class call without presented authority was stopped by A_THINK_GUARD (BUDGET: max_tools=0). Enforcement is **action class + budget — NOT a SEAL verdict binding**. Open defects: invocation-telemetry writer has no governance-outcome field: a kernel HOLD (can_claim_success:false) persisted as ok:true · refusal cause (A_THINK_GUARD) appears 0x in the ledger · sessionGate.ts:315 infers verified from verdict == SEAL (a verdict string is not identity evidence) · default session ids are manufactured with a SEAL- prefix when none is supplied.
 >
 > **Self-measurement ≠ independent audit.** A tested unauthorised MUTATE-class request was
 > refused; universal SEAL-verdict binding is the **target architecture, not the measured
@@ -48,6 +48,25 @@ A-FORGE is the **execution plane** of the arifOS federation. It exposes bounded 
 **The hands never judge. Capability is not permission.**
 
 [Quick Start](#30-second-proof-read-only) · [Current Verified State](#current-verified-state) · [Enforcement Model](#current-enforcement-model-measured) · [Known Defects](#known-defects) · [Tool Discovery](#tool-discovery) · [Security](#security-and-threat-boundary)
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **The problem** | A tool that can act is not thereby allowed to act. |
+| **What A-FORGE does** | It is the hands of the federation: it runs code, infrastructure, security, web and orchestration jobs, only inside limits that someone else set. |
+| **Who decides** | arifOS judges. The human holds the final veto. A-FORGE never grants itself permission. |
+| **Try it** | Start the gateway, then `curl -sf http://localhost:7072/health`. Read-only; it changes nothing. |
+| **What is not proven yet** | That every execution is bound to a real `SEAL` verdict and a verified identity. See [Known defects](#known-defects) and [The loop with arifOS](#the-loop-with-arifos). |
+
+## Why A-FORGE exists
+
+An AI agent that can write code, restart a service or open a browser is powerful. Being able to do something does not give the right to do it. So the federation splits the work: one organ judges ([arifOS](https://github.com/ariffazil/arifOS#readme)), another carries out what was authorized (A-FORGE). The executor has no vote on whether it may execute.
+
+## Who maintains this
+
+**Muhammad Arif bin Fazil (ARIF)** is the human author, architect and maintainer. AI agents contributed as transcribers and builders under his instruction; they are not credited as creators. The final human veto (F13) sits above every component in the federation, A-FORGE included.
+
 
 **Ships** [![npm](https://img.shields.io/npm/v/@ariffazil/a-forge?style=flat-square)](https://www.npmjs.com/package/@ariffazil/a-forge) [![npm downloads](https://img.shields.io/npm/dm/@ariffazil/a-forge?style=flat-square)](https://www.npmjs.com/package/@ariffazil/a-forge) [![License: AGPL-3.0](https://img.shields.io/github/license/ariffazil/A-FORGE?style=flat-square)](./LICENSE) [![Awesome AI Governance](https://img.shields.io/badge/Awesome-AI_Agent_Governance-orange?style=flat-square)](https://github.com/agentrust-io/awesome-ai-governance#governance-frameworks)
 
@@ -80,7 +99,7 @@ npm ci && npm run build && npm start
 
 # inspect the live registry — no session, no mutation
 curl -sf http://localhost:7072/health | jq '{status, commit, tools_listed, stateless_tools}'
-# → { "status": "healthy", "commit": "271047e5", "tools_listed": 99, "stateless_tools": 87 }   (probe 2026-11-14)
+# → { "status": "healthy", "commit": "0758dac", "tools_listed": 99, "stateless_tools": 88 }   (probe 2026-12-13)
 
 curl -sf http://localhost:7072/tools/list | jq 'map({name, description})[:5]'
 ```
@@ -178,34 +197,83 @@ Canonical Witness Ledger: [EXTERNAL_WITNESS_LEDGER.md](https://github.com/ariffa
 
 ---
 
-## Federation role
+## The loop with arifOS
 
-A-FORGE occupies **station 777** in the federation's canonical ladder (000–999):
+The whole federation is one loop: a human purpose is judged by arifOS, executed here, and then checked against reality. Only the middle of the loop belongs to A-FORGE.
 
-| Station | Organ | Authority | Relationship to A-FORGE |
-|---|---|---|---|
-| 000–666 | arifOS (cognition) | Route, sense, reason, direct | Provides evidence — never direct commands |
-| **777** | **A-FORGE** | **Execute only** | **The only mutation station — lease + session + gates** |
-| **666** | arifOS (judge) | SEAL / HOLD / VOID | A-FORGE cannot reach this station — no self-adjudication |
-| 999 | VAULT999 | Immutable seal chain | A-FORGE writes receipts; kernel seals them |
-
-> **Stage-map note:** the canonical live wire is `666 JUDGE → 777 FORGE → 999 SEAL`. `888` is the retired judge label and survives only in historical mirrors. See arifOS `README.md` §Stage numbering.
-
-```
-ARIF (Sovereign) → arifOS (Judge) → AAA (Router) → A-FORGE (Executor) → VAULT999 (Seal)
+```text
+human purpose → agent proposal → arifOS judges ──SEAL──▶ A-FORGE executes ─▶ reality
+      ▲                              │ HOLD / SABAR / VOID                      │
+      │                              ▼                                          ▼
+      └──── evidence, receipts ◀── review or stop        FRAME witnesses · CHRON compares · arifFlow records
 ```
 
-| Organ | Repository | Role | Endpoint |
-|---|---|---|---|
-| **Kernel** | [arifOS](https://github.com/ariffazil/arifOS) | Constitutional judge — SEAL/HOLD/VOID | :8088 |
-| **Cockpit** | [AAA](https://github.com/ariffazil/AAA) | A2A mesh, routing, and display | :3001 |
-| **Earth** | [GEOX](https://github.com/ariffazil/GEOX) | Geoscience evidence and physical grounding | :8081 |
-| **Capital** | [WEALTH](https://github.com/ariffazil/WEALTH) | Financial risk and consequence modeling | :18082 |
-| **Vitality** | [WELL](https://github.com/ariffazil/WELL) | Human readiness and dignity mirror | :18083 |
-| **Metabolism** | [arifFlow](https://github.com/ariffazil/arifFLOW) | Federation health and FQ scheduling | :7073 |
-| **Observation** | [FRAME](https://github.com/ariffazil/FRAME) | Passive monitoring and drift detection | frame-organ |
+Each link below is something you can check yourself. Status is what was observed on 2026-12-13, not what the design intends.
 
-Full federation contract: [`FEDERATION_CONTRACT.md`](./FEDERATION_CONTRACT.md)
+| Link | What exists | How to check | Status |
+|---|---|---|---|
+| arifOS reads A-FORGE | A read-only bridge limited to two tools, `forge_health_check` and `forge_probe`, pinned to a signed release | [`aforge_read_bridge.py`](https://github.com/ariffazil/arifOS/blob/main/arifosmcp/runtime/aforge_read_bridge.py); `curl -sf localhost:7072/health` | Code present. `:7072` answered `healthy`, commit `0758dac`. |
+| A-FORGE asks arifOS | Approval and hold gates route to the kernel, not to a local ticket store | `src/application/approval/index.ts` (`CONSTITUTION_GATE = "arifOS:8088"`) | Code present. Not exercised end to end in this probe. |
+| A `SEAL` verdict binds execution | The target design | [Known defects](#known-defects); [`docs/GATE_MODEL.md`](./docs/GATE_MODEL.md) | **Not proven.** Enforcement measured today is action class plus budget. |
+| Receipts tell the truth | Invocation log with `verdict`, `gate`, `refusal_cause` fields | `invocationLog.ts`; the ledger itself | **Not proven.** Last measurement (2026-10-25): `verdict` null in 331 of 331 lines. Re-measure before quoting. |
+| Reality is witnessed afterwards | FRAME observes, CHRON scores expectation against outcome, arifFlow processes receipts | Those components' own repositories | UNKNOWN from this repository. |
+
+The same loop, with every component, is drawn in the [arifOS README](https://github.com/ariffazil/arifOS#how-the-federation-works). If the two pages disagree, the code and the live endpoints win.
+
+## One federation, distinct responsibilities
+
+The federation is a collaboration of specialized components. Each has one purpose and a boundary it must not cross.
+
+| Component | The question it answers | Its boundary |
+|---|---|---|
+| Human sovereign (ARIF) | What matters, and what may ultimately happen? | Decides. The veto is final. |
+| [arifOS](https://github.com/ariffazil/arifOS#readme) | May this action proceed? | Judges. Never carries out engineering changes itself. |
+| [AAA](https://aaa.arif-fazil.com) | What deserves attention, and who should handle it? | Displays, routes and queues. Never judges, never executes. |
+| **A-FORGE (this repository)** | How is an authorized action carried out? | Executes only under a SEAL verdict. Never authorizes itself. |
+| [GEOX](https://github.com/ariffazil/GEOX) | What does physical reality tell us? | Computes evidence about the Earth. Never authorizes drilling or capital. |
+| [WEALTH](https://wealth.arif-fazil.com) | What are the economic consequences and capital risks? | Computes. Never moves capital or authorizes trades. |
+| [WELL](https://github.com/ariffazil/WELL) | How are the people and the machines holding up? | Reflects vitality. Never diagnoses or judges fitness. |
+| [HERMES](https://hermes.arif-fazil.com) | Does meaning survive the crossing between the world and the federation? | Relays and translates signals at the boundary. Owns no constitutional plane. |
+| [FRAME](https://github.com/ariffazil/FRAME) | What can actually be witnessed and verified? | Observes. Its output is evidence, never a verdict. |
+| [CHRON](https://github.com/ariffazil/CHRON) | What did we expect, what happened, and what should change? | Tracks consequences through time and scores predictions against outcomes. |
+| FED | Which AI capability fits this task? | Advises on inference routing. Grants no authority. |
+| [arifFlow](https://github.com/ariffazil/arifFLOW) | Did the work leave an honest trace? | Metabolizes receipts. Never adjudicates. |
+| VAULT999 | What governed record must be preserved? | Append-only ledger inside arifOS, written only through `arif_seal`. |
+
+These are not competing authorities. GEOX, WEALTH and WELL supply domain intelligence. HERMES carries meaning at the boundary. FRAME supplies observational evidence. CHRON follows consequences. FED advises on inference. AAA coordinates attention. arifOS judges. A-FORGE executes. The human decides.
+
+[arifOS FEDERATION_CONTRACT.md](https://github.com/ariffazil/arifOS/blob/main/FEDERATION_CONTRACT.md) is the ratified source for these boundaries. Whether a component is running, and what it can do right now, is a separate question that each component's own repository and live endpoint must answer. A name above links to the component's public page; source is public for some components and private for others.
+
+## How the federation works
+
+1. A human expresses an intention.
+2. Agents clarify it, gather evidence and consult the domain intelligence that applies. They form a proposal that states its uncertainty, its possible consequences and the permissions it needs.
+3. arifOS evaluates the proposal against the constitution.
+4. An authorized proposal may be handed to A-FORGE, which executes inside the approved scope.
+5. Execution produces evidence. FRAME witnesses what is observable. CHRON compares expectation with reality. arifFlow processes the operational receipts. VAULT999 keeps the governed record.
+6. What was learned informs the next decision.
+
+```mermaid
+flowchart TD
+    H[Human purpose and authority] --> HE[HERMES · meaning across the boundary]
+    HE --> A[AAA · attention and coordination]
+    A --> P[Agents · evidence and proposal]
+    P --> J[arifOS · constitutional judgment]
+    J -->|SEAL| X[A-FORGE · scoped execution]
+    J -->|HOLD, SABAR or VOID| R[Review, restrict or stop]
+    X --> W[Observable reality]
+    X --> S[arif_seal · permanent record in VAULT999]
+    W --> F[FRAME · witness]
+    W --> C[CHRON · consequence over time]
+    X --> M[arifFlow · operational receipts]
+    F --> L[Verified evidence]
+    C --> L
+    M --> L
+    L --> A
+    R --> A
+```
+
+This diagram is a responsibility model, not a measured network topology. The loop closes only when the outcome has been checked against reality.
 
 ---
 

@@ -1,14 +1,14 @@
 {
-  "observed_at": "2026-11-14T07:37:42Z",
+  "observed_at": "2026-12-13T07:03:09Z",
   "self_measurement": {
     "status": "healthy",
     "service": "A-FORGE-MCP",
-    "commit": "271047e5",
+    "commit": "0758dac",
     "tools_listed": 99,
-    "stateless_tools": 87,
+    "stateless_tools": 88,
     "authority_ceiling": "777_FORGE",
     "transport": "streamable-http",
-    "probe": "http://127.0.0.1:7072/health @2026-11-14T07:37:42Z"
+    "probe": "http://127.0.0.1:7072/health @2026-12-13T07:03:09Z"
   },
   "enforcement_model": {
     "gate": "action_class_and_budget",
