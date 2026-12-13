@@ -2021,7 +2021,7 @@ model_list:
     additional_drop_params:
     - include
     api_key: os.environ/OPENROUTER_API_KEY
-    order: 91
+    order: 995
   model_info:
     cost_class: payg
     price_status: unverified
@@ -2524,13 +2524,13 @@ router_settings:
     - gemini-2.5-flash
     - gemini-2.5-pro
   - forge-777:
-    - deepseek-flash
-    - glm-5.3
     - mimo-v2.6-flash
+    - glm-5.3
     - glm-5.4
     - fed/free
     - gemini-2.5-flash
     - gemini-2.5-pro
+    - deepseek-flash
   - forge-scout:
     - mimo-v2.6-pro
   - forge-scout-pro:
