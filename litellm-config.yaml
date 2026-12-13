@@ -1794,7 +1794,7 @@ model_list:
     additional_drop_params:
     - include
     api_key: os.environ/MINIMAX_MPLAN_KEY
-    order: 997
+    order: 6
     min_tokens: 200
     max_input_tokens: 1048576
     max_output_tokens: 131072
@@ -1911,6 +1911,127 @@ model_list:
     max_input_tokens: 1000000
     max_output_tokens: 128000
     mode: chat
+    supports_vision: true
+    supports_video_input: true
+    supports_function_calling: true
+- model_name: i-arif
+  litellm_params:
+    model: openai/mimo-v2.6-flash
+    api_base: os.environ/MIMO_BASE_URL
+    additional_drop_params:
+    - include
+    api_key: os.environ/MIMO_TEAM_PLAN2_API_KEY
+    order: 3
+    rpm: 90
+    tpm: 9000000
+    max_input_tokens: 1048576
+    max_output_tokens: 131072
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
+  model_info:
+    cost_class: plan
+    price_status: plan_quota
+    price_usd_per_1m_in: 0.0
+    price_usd_per_1m_out: 0.0
+    price_source: mimo_token_plan_seat
+    price_declared_at: '2026-12-13'
+    spendable: false
+    quota_bearing: true
+    max_input_tokens: 1048576
+    max_output_tokens: 131072
+    mode: chat
+    supports_audio_input: true
+    supports_video_input: true
+    supports_vision: true
+    supports_function_calling: true
+- model_name: i-arif
+  litellm_params:
+    model: openai/mimo-v2.6-flash
+    api_base: os.environ/MIMO_BASE_URL
+    additional_drop_params:
+    - include
+    api_key: os.environ/MIMO_TOKEN_PLAN_API_KEY
+    order: 3
+    rpm: 90
+    tpm: 9000000
+    max_input_tokens: 1048576
+    max_output_tokens: 131072
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
+  model_info:
+    cost_class: plan
+    price_status: plan_quota
+    price_usd_per_1m_in: 0.0
+    price_usd_per_1m_out: 0.0
+    price_source: mimo_token_plan_seat
+    price_declared_at: '2026-12-13'
+    spendable: false
+    quota_bearing: true
+    max_input_tokens: 1048576
+    max_output_tokens: 131072
+    mode: chat
+    supports_audio_input: true
+    supports_video_input: true
+    supports_vision: true
+    supports_function_calling: true
+- model_name: i-arif
+  litellm_params:
+    model: openai/MiniMax-M4
+    api_base: https://api.minimax.io/v1
+    additional_drop_params:
+    - include
+    api_key: os.environ/MINIMAX_MPLAN_KEY
+    order: 4
+    min_tokens: 200
+    max_input_tokens: 1000000
+    max_output_tokens: 262144
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
+  model_info:
+    cost_class: plan
+    price_status: plan_quota
+    price_usd_per_1m_in: 0.0
+    price_usd_per_1m_out: 0.0
+    price_source: minimax_m_plan_seat
+    price_declared_at: '2026-12-13'
+    spendable: false
+    quota_bearing: true
+    max_input_tokens: 1000000
+    max_output_tokens: 262144
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
+- model_name: i-arif
+  litellm_params:
+    model: openai/MiniMax-M3.1-Flash
+    api_base: https://api.minimax.io/v1
+    additional_drop_params:
+    - include
+    api_key: os.environ/MINIMAX_MPLAN_KEY
+    order: 5
+    min_tokens: 200
+    max_input_tokens: 1000000
+    max_output_tokens: 131072
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
+  model_info:
+    cost_class: plan
+    price_status: plan_quota
+    price_usd_per_1m_in: 0.0
+    price_usd_per_1m_out: 0.0
+    price_source: minimax_m_plan_seat
+    price_declared_at: '2026-12-13'
+    spendable: false
+    quota_bearing: true
+    max_input_tokens: 1000000
+    max_output_tokens: 131072
+    mode: chat
+    supports_vision: true
+    supports_function_calling: true
 - model_name: i-arif
   litellm_params:
     model: openai/deepseek-flash
@@ -1918,8 +2039,10 @@ model_list:
     additional_drop_params:
     - include
     api_key: os.environ/DEEPSEEK_API_KEY
-    order: 999
+    order: 99
     mode: chat
+    supports_vision: true
+    supports_function_calling: true
     notes: 'PARKED 2026-11-10: DeepSeek balance negative (-0.14). Unpark on topup.'
   model_info:
     cost_class: payg
@@ -1930,25 +2053,8 @@ model_list:
     price_declared_at: '2026-11-12'
     spendable: true
     mode: chat
-- model_name: i-arif
-  litellm_params:
-    model: openai/deepseek-v4-pro
-    api_base: https://api.deepseek.com/v1
-    additional_drop_params:
-    - include
-    api_key: os.environ/DEEPSEEK_API_KEY
-    order: 1000
-    mode: chat
-    notes: 'PARKED 2026-11-10: DeepSeek balance negative (-0.14). Unpark on topup.'
-  model_info:
-    cost_class: payg
-    price_status: ledger_implied
-    price_usd_per_1m_in: 0.157
-    price_usd_per_1m_out: 0.0
-    price_source: litellm_spend_logs_2026-11-05..11-12
-    price_declared_at: '2026-11-12'
-    spendable: true
-    mode: chat
+    supports_vision: true
+    supports_function_calling: true
 - model_name: emergency-deepseek-v4-pro
   litellm_params:
     model: openai/deepseek-v4-pro
@@ -2063,7 +2169,7 @@ model_list:
     additional_drop_params:
     - include
     api_key: os.environ/OPENROUTER_API_KEY
-    order: 5
+    order: 91
   model_info:
     cost_class: payg
     price_status: unverified
@@ -2074,11 +2180,12 @@ model_list:
     max_input_tokens: 1048576
     max_output_tokens: 131072
     mode: chat
+    supports_vision: true
+    supports_function_calling: true
     notes: 'P2-cost OpenRouter rung wired 2026-10-21 by 333-AGI (F13 option b; DeepSeek
       direct seat EMPTY: balance -$0.00 is_available=false probed 2026-10-21). V4.1-Flash
       via OpenRouter $0.049/$0.375 per M, 1M ctx. Revert: restore .bak-deepseek-or-p2-*.
-      | PROMOTED 2026-11-22 333-AGI (F13 directive: make sure openrouter is part of
-      i-ARIF): order 91 -> 5, now a live i-arif rung. Restore order 91 to park.'
+      | 2026-12-13: demoted order 5 -> 91 behind $0 plan multimodal rungs.'
 - model_name: i-arif
   litellm_params:
     model: openai/google/gemini-3.1-pro-preview
@@ -2086,7 +2193,7 @@ model_list:
     additional_drop_params:
     - include
     api_key: os.environ/OPENROUTER_API_KEY
-    order: 6
+    order: 92
     extra_body:
       provider:
         order:
@@ -2505,11 +2612,13 @@ router_settings:
     - mimo-v2.6-pro
   - i-arif:
     - mimo-v2.6-pro
-    - deepseek-flash
-    - glm-5.3-flash
+    - mimo-v2.6-flash
+    - MiniMax-M4
+    - MiniMax-M3.1-Flash
+    - MiniMax-M3
     - glm-5.4
-    - gemini-2.5-flash
-    - gemini-2.5-pro
+    - glm-5.3-flash
+    - deepseek-flash
   - asi-555:
     - deepseek-flash
     - glm-5.3
