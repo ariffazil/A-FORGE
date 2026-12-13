@@ -20,7 +20,7 @@ const validContract = {
   contract_version: "1.0.0" as const,
   peer_id: {
     organ: "GEOX" as const,
-    instance_id: "00000000-0000-0000-0000-000000000001",
+    instance_id: "3f2b8c1e-7a4d-4e6b-9c5a-1d2e3f4a5b6c" /* RFC 9562 v4: Zod v4 rejects the all-zero form */,
     did: "did:arifos:geox-stub",
     public_key_fingerprint: "fp-stub-fp-stub-fp-stub-fp",
   },

@@ -22,6 +22,7 @@
  * Run: node --test dist/test/policyKeyedToVerifiedIdentity.test.js
  */
 
+import "./helpers/unpinnedWithoutAttestation.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
