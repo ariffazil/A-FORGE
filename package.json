@@ -26,6 +26,9 @@
     "tui:start": "node dist/src/infrastructure/tui/forge-tui.js",
     "pretest": "node scripts/scar-lint.mjs"
   },
+  "overrides": {
+    "lodash": "^4.18.0"
+  },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.0.0",
     "@modelcontextprotocol/node": "^2.0.0",
