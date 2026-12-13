@@ -186,10 +186,10 @@ function scoreProviders(
 ): ProviderScore[] {
   // Base capability match per intent
   const capabilityMatrix: Record<string, Record<string, number>> = {
-    discovery: { exa: 0.85, serpapi: 0.8, brave: 0.9, searxng: 0.7, ddgs: 0.6, minimax: 0.7, context7: 0.3, deepseek: 0.65 },
-    verification: { exa: 0.8, serpapi: 0.75, brave: 0.7, searxng: 0.8, context7: 0.5, minimax: 0.5, deepseek: 0.7 },
-    extraction: { exa: 0.85, serpapi: 0.4, brave: 0.3, searxng: 0.2, context7: 0.8, minimax: 0.3, deepseek: 0.3 },
-    research: { exa: 0.85, serpapi: 0.7, brave: 0.7, searxng: 0.6, context7: 0.9, minimax: 0.6, deepseek: 0.8 },
+    discovery: { exa: 0.85, brave: 0.9, searxng: 0.7, ddgs: 0.6, minimax: 0.7, context7: 0.3, deepseek: 0.65 },
+    verification: { exa: 0.8, brave: 0.7, searxng: 0.8, context7: 0.5, minimax: 0.5, deepseek: 0.7 },
+    extraction: { exa: 0.85, brave: 0.3, searxng: 0.2, context7: 0.8, minimax: 0.3, deepseek: 0.3 },
+    research: { exa: 0.85, brave: 0.7, searxng: 0.6, context7: 0.9, minimax: 0.6, deepseek: 0.8 },
   };
 
   const caps = capabilityMatrix[intent] || capabilityMatrix.discovery;
@@ -510,7 +510,7 @@ async function webSearchWithFallback(
   // difficulty class matched to what each provider has DEMONSTRED it can handle;
   // order = static prior × learned weight (self-correcting: dead lanes fall,
   // healthy lanes rise — fallback order is emergent, not hardcoded).
-  const allProviders = ["exa", "serpapi", "searxng", "deepseek", "brave"];
+  const allProviders = ["exa", "searxng", "deepseek", "brave"];
   const difficulty = classifyDifficulty(query);
   const scored = scoreProviders(intent, allProviders).map((s) => {
     const lfdScore = curriculumScore(s.score, federationHysteron.lfdGet(s.provider), difficulty);
@@ -575,8 +575,6 @@ async function webSearchWithFallback(
 
     if (provider === "exa") {
       attempt = await exaWebSearch(query, count);
-    } else if (provider === "serpapi") {
-      attempt = await serpapiWebSearch(query, count);
     } else if (provider === "brave") {
       attempt = await braveWebSearch(query, count, freshness, safesearch);
     } else if (provider === "searxng") {
@@ -929,7 +927,7 @@ export async function handleForgeSearch(args: any) {
       i + 1,
     ),
   );
-  const providersConsidered = ["exa", "serpapi", "searxng", "deepseek", "brave"];
+  const providersConsidered = ["exa", "searxng", "deepseek", "brave"];
   const receipt_id = await recordReceipt({
     ...receiptMeta,
     provider: search.provider,
@@ -2038,7 +2036,7 @@ export function registerGatewayTools(server: McpServer): void {
   //   request_id: z.string().describe("Caller request ID"),
   // }, handleForgeResearch);
 
-  server.tool("forge_search", "Unified governed search across a live-ordered multi-provider ladder (Exa / SerpApi / SearXNG / DeepSeek / Brave), documentation (Context7), and deep research, with provenance and epistemic labels. Dead lanes are skipped rather than retried: persistent circuit state plus vendor quota expiries (429/402 billing walls recorded until the vendor reset).", {
+  server.tool("forge_search", "Unified governed search across a live-ordered multi-provider ladder (Exa / SearXNG / DeepSeek / Brave), documentation (Context7), and deep research, with provenance and epistemic labels. Dead lanes are skipped rather than retried: persistent circuit state plus vendor quota expiries (429/402 billing walls recorded until the vendor reset).", {
     query: z.string().max(500).describe("Search or research query"),
     source: z.enum(["web", "docs", "research", "all"]).default("web").describe("Search source: 'web' (Brave), 'docs' (Context7 library docs), 'research' (deep synthesis), 'all' (multi-source)"),
     count: z.number().min(1).max(50).default(10).describe("Result count"),
