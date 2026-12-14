@@ -14,6 +14,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { canonicalActorId, samePrincipal } from "../../domain/governance/identityCanon.js";
+import { getActVerifyMode, verifyEd25519ActToken } from "./actEd25519.js";
 
 // D1 (F13 GO 2026-11-17): decision rows must carry the registry's canonical
 // action_class. Before this every emit site passed nothing, so
@@ -32,7 +33,7 @@ const ACT_TIMEOUT_MS = Number(process.env.ARIFOS_ACT_TIMEOUT_MS || "2500");
 // P2.1 DUAL-ACCEPT (2026-08-07): Transition from SCT to ACT.
 // Accepts both sct_v1.* (legacy) and act_v1.* (new) for one TTL cycle (~8h).
 // After the grace period, drop sct_v1 acceptance.
-const ACT_RE = /^(sct_v1|act_v1)\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/;
+const ACT_RE = /^(sct_v1|act_v1|act_v2)\.[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/;
 
 // ── Replay guard (T-03, F2 receipt 2026-09-27) ─────────────────────────
 // In-process LRU bounded by max entries; jti entries evicted by FIFO once
@@ -226,7 +227,7 @@ export function extractActFromCall(
     const auth = lower["authorization"] || "";
     if (auth.toLowerCase().startsWith("bearer ")) {
       const token = auth.slice(7).trim();
-      if (token.startsWith("sct_v1.") || token.startsWith("act_v1.") || token.startsWith("arifos.v1.")) {
+      if (token.startsWith("sct_v1.") || token.startsWith("act_v1.") || token.startsWith("act_v2.") || token.startsWith("arifos.v1.")) {
         pushCandidate(sources, unique, token, "header.authorization");
       }
     }
@@ -370,82 +371,87 @@ export function verifyLocalAct(
   try {
     // ── 1. Format check: exactly 3 segments ────────────────────────────
     const parts = act.split(".");
-    if (parts.length !== 3 || (parts[0] !== "act_v1" && parts[0] !== "sct_v1")) {
+    if (parts.length !== 3 || (parts[0] !== "act_v2" && parts[0] !== "act_v1" && parts[0] !== "sct_v1")) {
       // Malformed token — no legacy fallthrough. A token with wrong segment
       // count can never be valid. Return hard error rather than null to
       // prevent arifOS roundtrip on clearly-invalid tokens.
-      return { ok: false, error: "ERR_ACT_MALFORMED", message: `Expected act_v1|sct_v1.<payload>.<sig> (3 segments), got ${parts.length}` };
+      return { ok: false, error: "ERR_ACT_MALFORMED", message: `Expected act_v2|act_v1|sct_v1.<payload>.<sig> (3 segments), got ${parts.length}` };
     }
 
-    const [_prefix, payloadB64, sigHex] = parts;
+    const [prefix, payloadB64, sigHex] = parts;
 
-    // ── 2. HMAC-SHA256 signature verification (P0 FIX + G2 2026-08-30) ─
-    // Dual-length verification (legacy compat window):
-    //   64-hex sig → FULL 256-bit compare (all tokens minted after the G2
-    //                upgrade — arifOS session.py / act_token.py emit full)
-    //   16-hex sig → legacy 64-bit compare (compat window; legacy tokens
-    //                expire per TTL, then this branch can be retired)
-    // Reject signatures shorter than 16 hex chars (truncation floor).
-    if (!sigHex || sigHex.length < 16) {
-      return { ok: false, error: "ERR_ACT_SIGNATURE_SHORT", message: "HMAC signature too short" };
-    }
+    let claims: Record<string, unknown>;
+    if (prefix === "act_v2") {
+      const edRes = verifyEd25519ActToken(act);
+      if (!edRes.ok) {
+        return { ok: false, error: edRes.error, message: edRes.message };
+      }
+      claims = edRes.claims;
+    } else {
+      if (getActVerifyMode() === "ed25519_only") {
+        return {
+          ok: false,
+          error: "ERR_ACT_LEGACY_HMAC_RETIRED",
+          message: "Legacy HMAC ACT rejected under ARIFOS_ACT_VERIFY_MODE=ed25519_only",
+        };
+      }
 
-    // T-04 (F2 receipt 2026-09-27): attacker-selectable HMAC downgrade to
-    // 64-bit compare is structurally weak. Server-side policy: in production
-    // mode, REQUIRE 64-hex signature after a grace-period cutoff date.
-    // Grace-period cutoff = 2026-10-27T00:00:00Z (30 days from this receipt).
-    // Pre-cutoff: legacy 16-hex accepted (compat window for in-flight tokens).
-    // Post-cutoff: hard-reject anything below 64 hex chars.
-    const T04_CUTOFF_MS = Date.parse("2026-10-27T00:00:00Z");
-    const T04_NOW_MS = Date.now();
-    const T04_POST_CUTOFF =
-      Number.isFinite(T04_CUTOFF_MS) && T04_NOW_MS >= T04_CUTOFF_MS;
-    const T04_ENFORCE_FULL =
-      T04_POST_CUTOFF || process.env.ARIFOS_REQUIRE_FULL_HMAC === "1";
-    if (T04_ENFORCE_FULL && sigHex.length !== 64) {
-      return {
-        ok: false,
-        error: "ERR_ACT_SIGNATURE_NOT_FULL",
-        message:
-          "HMAC signature must be 64 hex chars (256-bit) — the legacy 16-hex " +
-          "compat window closed 2026-10-27T00:00:00Z (T-04, F2 receipt 2026-09-27).",
-      };
-    }
+      // ── 2. HMAC-SHA256 signature verification (P0 FIX + G2 2026-08-30) ─
+      if (!sigHex || sigHex.length < 16) {
+        return { ok: false, error: "ERR_ACT_SIGNATURE_SHORT", message: "HMAC signature too short" };
+      }
 
-    const secret = process.env.ARIFOS_SESSION_SECRET;
-    if (!secret) {
-      return { ok: false, error: "ERR_ACT_NO_SECRET", message: "ARIFOS_SESSION_SECRET not configured" };
-    }
-    const expectedFull = crypto
-      .createHmac("sha256", secret)
-      .update(payloadB64, "ascii")
-      .digest("hex");
-    const isFullLength = sigHex.length === 64;
-    const expectedCmp = isFullLength ? expectedFull : expectedFull.slice(0, 16);
-    const receivedCmp = isFullLength ? sigHex : sigHex.slice(0, 16);
-    if (!crypto.timingSafeEqual(Buffer.from(expectedCmp, "ascii"), Buffer.from(receivedCmp, "ascii"))) {
-      return { ok: false, error: "ERR_ACT_SIGNATURE_INVALID", message: "HMAC-SHA256 signature mismatch" };
-    }
+      const T04_CUTOFF_MS = Date.parse("2026-10-27T00:00:00Z");
+      const T04_NOW_MS = Date.now();
+      const T04_POST_CUTOFF =
+        Number.isFinite(T04_CUTOFF_MS) && T04_NOW_MS >= T04_CUTOFF_MS;
+      const T04_ENFORCE_FULL =
+        T04_POST_CUTOFF || process.env.ARIFOS_REQUIRE_FULL_HMAC === "1";
+      if (T04_ENFORCE_FULL && sigHex.length !== 64) {
+        return {
+          ok: false,
+          error: "ERR_ACT_SIGNATURE_NOT_FULL",
+          message:
+            "HMAC signature must be 64 hex chars (256-bit) — the legacy 16-hex " +
+            "compat window closed 2026-10-27T00:00:00Z (T-04, F2 receipt 2026-09-27).",
+        };
+      }
 
-    // ── 3. Decode payload ──────────────────────────────────────────────
-    const payloadB64Std = payloadB64.replace(/-/g, "+").replace(/_/g, "/");
-    const payloadJson = Buffer.from(payloadB64Std, "base64").toString("utf-8");
-    const claims = JSON.parse(payloadJson) as Record<string, unknown>;
+      const secret = process.env.ARIFOS_SESSION_SECRET;
+      if (!secret) {
+        return { ok: false, error: "ERR_ACT_NO_SECRET", message: "ARIFOS_SESSION_SECRET not configured" };
+      }
+      const expectedFull = crypto
+        .createHmac("sha256", secret)
+        .update(payloadB64, "ascii")
+        .digest("hex");
+      const isFullLength = sigHex.length === 64;
+      const expectedCmp = isFullLength ? expectedFull : expectedFull.slice(0, 16);
+      const receivedCmp = isFullLength ? sigHex : sigHex.slice(0, 16);
+      if (!crypto.timingSafeEqual(Buffer.from(expectedCmp, "ascii"), Buffer.from(receivedCmp, "ascii"))) {
+        return { ok: false, error: "ERR_ACT_SIGNATURE_INVALID", message: "HMAC-SHA256 signature mismatch" };
+      }
 
-    // ── 4. Version check (P2.1: dual-accept act_v and sct_v) ──────────
-    const tokenVersion = (claims.act_v ?? claims.sct_v) as number | undefined;
-    if (tokenVersion !== 1) {
-      return { ok: false, error: "ACT_VERSION", message: `Unsupported ACT version: ${tokenVersion}` };
-    }
+      // ── 3. Decode payload ──────────────────────────────────────────────
+      const payloadB64Std = payloadB64.replace(/-/g, "+").replace(/_/g, "/");
+      const payloadJson = Buffer.from(payloadB64Std, "base64").toString("utf-8");
+      claims = JSON.parse(payloadJson) as Record<string, unknown>;
 
-    // ── 5. Expiry check ────────────────────────────────────────────────
-    const exp = claims.exp as number | undefined;
-    if (exp && Date.now() / 1000 > exp) {
-      return { ok: false, error: "ACT_EXPIRED", message: `Token expired at ${new Date(exp * 1000).toISOString()}` };
-    }
-    const nbf = claims.nbf as number | undefined;
-    if (nbf && Date.now() / 1000 < nbf) {
-      return { ok: false, error: "ACT_NOT_YET_VALID", message: `Token not valid before ${new Date(nbf * 1000).toISOString()}` };
+      // ── 4. Version check (P2.1: dual-accept act_v and sct_v) ──────────
+      const tokenVersion = (claims.act_v ?? claims.sct_v) as number | undefined;
+      if (tokenVersion !== 1) {
+        return { ok: false, error: "ACT_VERSION", message: `Unsupported ACT version: ${tokenVersion}` };
+      }
+
+      // ── 5. Expiry check ────────────────────────────────────────────────
+      const exp = claims.exp as number | undefined;
+      if (exp && Date.now() / 1000 > exp) {
+        return { ok: false, error: "ACT_EXPIRED", message: `Token expired at ${new Date(exp * 1000).toISOString()}` };
+      }
+      const nbf = claims.nbf as number | undefined;
+      if (nbf && Date.now() / 1000 < nbf) {
+        return { ok: false, error: "ACT_NOT_YET_VALID", message: `Token not valid before ${new Date(nbf * 1000).toISOString()}` };
+      }
     }
 
     // ── 5b. Replay guard (T-03, F2 receipt 2026-09-27) ────────────────
@@ -577,7 +583,7 @@ export async function verifyFederationAct(
     return {
       ok: false,
       error: "ACT_MALFORMED",
-      message: `ACT does not match act_v1|sct_v1 shape: ${act.slice(0, 24)}...`,
+      message: `ACT does not match act_v2|act_v1|sct_v1 shape: ${act.slice(0, 24)}...`,
     };
   }
 

@@ -220,7 +220,7 @@ export async function emitReceipt(
     // carry session_grant.grant_ref when the full schema wiring lands.
     session_token: (() => {
       const raw = (params.lease_id || '').trim().replace(/^Bearer\s+/i, '');
-      if (raw.startsWith('act_v1.') || raw.startsWith('sk-') || raw.startsWith('ghp_')) {
+      if (raw.startsWith('act_v2.') || raw.startsWith('act_v1.') || raw.startsWith('sk-') || raw.startsWith('ghp_')) {
         return null; // raw credential — never emitted; 422 at ingest regardless
       }
       return raw || null;

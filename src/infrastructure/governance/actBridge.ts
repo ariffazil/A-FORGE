@@ -32,9 +32,11 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { getActVerifyMode, verifyEd25519ActToken } from "./actEd25519.js";
 
-/** Canonical prefixes. arifOS mints act_v1 only. Verify dual-accepts the legacy two. */
+/** Canonical prefixes. arifOS mints act_v2 (Ed25519) or act_v1 (legacy HMAC). Verify dual-accepts during window. */
 export const ACT_PREFIX = "act_v1";
+export const ACT_V2_PREFIX = "act_v2";
 export const LEGACY_SCT_PREFIX = "sct_v1";
 export const LEGACY_ARIFOS_PREFIX = "arifos.v1";
 
@@ -229,46 +231,61 @@ export function verifyAct(
     return { ok: false, error: "ERR_ACT_MALFORMED", message: `Expected <prefix>.<payload>.<sig> (3 segments), got ${parts.length}` };
   }
   const [prefix, payloadB64, sigHex] = parts;
-  if (prefix !== ACT_PREFIX && prefix !== LEGACY_SCT_PREFIX && prefix !== LEGACY_ARIFOS_PREFIX) {
-    return { ok: false, error: "ERR_ACT_PREFIX", message: `Unknown prefix: ${prefix}` };
-  }
-  if (!sigHex || sigHex.length < 16) {
-    return { ok: false, error: "ERR_ACT_SIGNATURE_SHORT", message: "HMAC signature too short" };
-  }
-
-  let secret: string;
-  try {
-    secret = resolveActSecret(env);
-  } catch (e) {
-    return { ok: false, error: "ERR_ACT_NO_SECRET", message: e instanceof Error ? e.message : "no secret" };
-  }
-
-  const expectedSig = signActPayload(payloadB64, secret);
-  const receivedSig = sigHex.slice(0, 16);
-  const a = Buffer.from(expectedSig, "ascii");
-  const b = Buffer.from(receivedSig, "ascii");
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return { ok: false, error: "ERR_ACT_SIGNATURE_INVALID", message: "HMAC-SHA256 signature mismatch" };
-  }
-
   let claims: ActClaims;
-  try {
-    claims = JSON.parse(b64urlDecode(payloadB64).toString("utf8")) as ActClaims;
-  } catch {
-    return { ok: false, error: "ERR_ACT_PAYLOAD", message: "payload JSON parse failed" };
-  }
+  if (prefix === ACT_V2_PREFIX) {
+    const edRes = verifyEd25519ActToken(token, env);
+    if (!edRes.ok) {
+      return { ok: false, error: edRes.error, message: edRes.message };
+    }
+    claims = edRes.claims as unknown as ActClaims;
+  } else {
+    if (prefix !== ACT_PREFIX && prefix !== LEGACY_SCT_PREFIX && prefix !== LEGACY_ARIFOS_PREFIX) {
+      return { ok: false, error: "ERR_ACT_PREFIX", message: `Unknown prefix: ${prefix}` };
+    }
+    if (getActVerifyMode(env) === "ed25519_only") {
+      return {
+        ok: false,
+        error: "ERR_ACT_LEGACY_HMAC_RETIRED",
+        message: "Legacy HMAC ACT rejected under ARIFOS_ACT_VERIFY_MODE=ed25519_only",
+      };
+    }
+    if (!sigHex || sigHex.length < 16) {
+      return { ok: false, error: "ERR_ACT_SIGNATURE_SHORT", message: "HMAC signature too short" };
+    }
 
-  const version = (claims as { sct_v?: number }).sct_v ?? claims.act_v;
-  if (version !== 1) {
-    return { ok: false, error: "ACT_VERSION", message: `Unsupported ACT version: ${version}` };
-  }
+    let secret: string;
+    try {
+      secret = resolveActSecret(env);
+    } catch (e) {
+      return { ok: false, error: "ERR_ACT_NO_SECRET", message: e instanceof Error ? e.message : "no secret" };
+    }
 
-  const nowSec = Date.now() / 1000;
-  if (typeof claims.exp === "number" && nowSec > claims.exp) {
-    return { ok: false, error: "ACT_EXPIRED", message: `Token expired at ${new Date(claims.exp * 1000).toISOString()}` };
-  }
-  if (typeof claims.nbf === "number" && nowSec < claims.nbf) {
-    return { ok: false, error: "ACT_NOT_YET_VALID", message: `Token not valid before ${new Date(claims.nbf * 1000).toISOString()}` };
+    const expectedSig = signActPayload(payloadB64, secret);
+    const receivedSig = sigHex.slice(0, 16);
+    const a = Buffer.from(expectedSig, "ascii");
+    const b = Buffer.from(receivedSig, "ascii");
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      return { ok: false, error: "ERR_ACT_SIGNATURE_INVALID", message: "HMAC-SHA256 signature mismatch" };
+    }
+
+    try {
+      claims = JSON.parse(b64urlDecode(payloadB64).toString("utf8")) as ActClaims;
+    } catch {
+      return { ok: false, error: "ERR_ACT_PAYLOAD", message: "payload JSON parse failed" };
+    }
+
+    const version = (claims as { sct_v?: number }).sct_v ?? claims.act_v;
+    if (version !== 1) {
+      return { ok: false, error: "ACT_VERSION", message: `Unsupported ACT version: ${version}` };
+    }
+
+    const nowSec = Date.now() / 1000;
+    if (typeof claims.exp === "number" && nowSec > claims.exp) {
+      return { ok: false, error: "ACT_EXPIRED", message: `Token expired at ${new Date(claims.exp * 1000).toISOString()}` };
+    }
+    if (typeof claims.nbf === "number" && nowSec < claims.nbf) {
+      return { ok: false, error: "ACT_NOT_YET_VALID", message: `Token not valid before ${new Date(claims.nbf * 1000).toISOString()}` };
+    }
   }
 
   const actor = String(claims.actor || "");
