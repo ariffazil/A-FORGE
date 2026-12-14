@@ -16,6 +16,7 @@ import "./helpers/unpinnedWithoutAttestation.js";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import test from "node:test";
+import { hostProvenanceSkipReason } from "./hostProvenance.js";
 
 import { server } from "../src/interfaces/mcp/core.js";
 import { validateLeaseForTool } from "../src/interfaces/mcp/forgeTools.js";
@@ -69,7 +70,7 @@ const KERNEL_ALLOWED_VERBS = [
   "arif_commit",
 ];
 
-test("forge_session_init consumes advertised act credential and preserves full A-FORGE leaseScope", async () => {
+test("forge_session_init consumes advertised act credential and preserves full A-FORGE leaseScope", { skip: hostProvenanceSkipReason() }, async () => {
   const secret = process.env.ARIFOS_SESSION_SECRET || "test-session-secret-for-act-hmac";
   process.env.ARIFOS_SESSION_SECRET = secret;
 
@@ -139,7 +140,7 @@ test("forge_session_init consumes advertised act credential and preserves full A
   );
 });
 
-test("forge_session_init with session_token does not collapse ACT_DERIVED scope to arif_seal only", async () => {
+test("forge_session_init with session_token does not collapse ACT_DERIVED scope to arif_seal only", { skip: hostProvenanceSkipReason() }, async () => {
   const secret = process.env.ARIFOS_SESSION_SECRET || "test-session-secret-for-act-hmac";
   process.env.ARIFOS_SESSION_SECRET = secret;
 

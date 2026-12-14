@@ -34,6 +34,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { getActVerifyMode, verifyEd25519ActToken } from "../../infrastructure/governance/actEd25519.js";
 
 interface SessionRecord {
   session_id: string;
@@ -141,14 +142,14 @@ export function validateSession(
   // SEAL tokens MUST be explicitly registered or kernel-verified.
 
   if (!record) {
-    // P0 FIX (2026-08-13): Stateless ACT validation. If session_token is
-    // provided, HMAC-verify it against the shared secret. The token's
-    // sid claim must match the session_id. Closes the stdio MCP session
-    // propagation gap (each spawn is a fresh process with empty Map).
-    if (session_token && session_token.startsWith("act_v1.")) {
+    // P0 FIX (2026-08-13): Stateless ACT validation.
+    if (session_token && (session_token.startsWith("act_v2.") || session_token.startsWith("act_v1."))) {
       const actResult = verifyActLocally(session_token, session_id);
       if (actResult.valid) {
         return { valid: true, actor_id: actResult.actor };
+      }
+      if (actResult.reason) {
+        return { valid: false, reason: actResult.reason };
       }
     }
     return {
@@ -178,18 +179,28 @@ export function validateSession(
 function verifyActLocally(
   token: string,
   expected_session_id: string,
-): { valid: true; actor: string } | { valid: false } {
+): { valid: true; actor: string } | { valid: false; reason?: string } {
   try {
+    if (token.startsWith("act_v2.")) {
+      const res = verifyEd25519ActToken(token);
+      if (!res.ok) return { valid: false, reason: `${res.error}: ${res.message}` };
+      const sid = String(res.claims.sid ?? res.claims.session_id ?? "");
+      if (sid !== expected_session_id) return { valid: false, reason: "ERR_ACT_SESSION_MISMATCH" };
+      const actor = String(res.claims.actor ?? res.claims.actor_id ?? "opencode");
+      return { valid: true, actor };
+    }
+    if (token.startsWith("act_v1.") && getActVerifyMode() === "ed25519_only") {
+      return {
+        valid: false,
+        reason: "ERR_ACT_LEGACY_HMAC_RETIRED: Legacy HMAC ACT rejected under ed25519_only",
+      };
+    }
     const secret = process.env.ARIFOS_SESSION_SECRET;
     if (!secret) return { valid: false };
     const parts = token.split(".");
     if (parts.length !== 3 || parts[0] !== "act_v1") return { valid: false };
     const [, payloadB64, sigHex] = parts;
     if (!payloadB64 || !sigHex || sigHex.length < 16) return { valid: false };
-    // P0 FIX (2026-08-13): Use top-level imports for ESM compatibility.
-    // Previous require() failed silently in ESM scope (A-FORGE package.json
-    // declares "type": "module"). The try/catch hides the ReferenceError,
-    // so the function returned { valid: false } without explanation.
     const expected = createHmac("sha256", secret).update(payloadB64, "ascii").digest("hex").slice(0, 16);
     const a = Buffer.from(expected, "ascii");
     const b = Buffer.from(sigHex.slice(0, 16), "ascii");
@@ -230,8 +241,22 @@ export async function validateSessionAsync(
   // This is the critical path for HTTP clients (OpenCode, Qwen Code) whose
   // sessions are kernel-born but not registered in the local in-memory Map.
   if (session_token && session_id) {
-    // act_v1.* tokens → local HMAC verification
+    // act_v2.* tokens → local Ed25519 verification (fail-closed; never falls through)
+    if (session_token.startsWith("act_v2.")) {
+      const localResult = verifyActLocally(session_token, session_id);
+      if (localResult.valid) {
+        return { valid: true, actor_id: localResult.actor };
+      }
+      return { valid: false, reason: localResult.reason || "ERR_ACT_ED25519_INVALID" };
+    }
+    // act_v1.* tokens → local HMAC verification (or hard-reject under ed25519_only)
     if (session_token.startsWith("act_v1.")) {
+      if (getActVerifyMode() === "ed25519_only") {
+        return {
+          valid: false,
+          reason: "ERR_ACT_LEGACY_HMAC_RETIRED: Legacy HMAC ACT rejected under ed25519_only",
+        };
+      }
       const localResult = verifyActLocally(session_token, session_id);
       if (localResult.valid) {
         return { valid: true, actor_id: localResult.actor };
@@ -403,6 +428,22 @@ export function verifyActToken(
   token: string,
 ): { valid: true; actor: string; sid: string; auth: string } | { valid: false; reason: string } {
   try {
+    if (token.startsWith("act_v2.")) {
+      const res = verifyEd25519ActToken(token);
+      if (!res.ok) return { valid: false, reason: `${res.error}: ${res.message}` };
+      return {
+        valid: true,
+        actor: String(res.claims.actor ?? res.claims.actor_id ?? ""),
+        sid: String(res.claims.sid ?? res.claims.session_id ?? ""),
+        auth: typeof res.claims.auth === "string" ? res.claims.auth : "OBSERVE_ONLY",
+      };
+    }
+    if (token.startsWith("act_v1.") && getActVerifyMode() === "ed25519_only") {
+      return {
+        valid: false,
+        reason: "ERR_ACT_LEGACY_HMAC_RETIRED: Legacy HMAC ACT rejected under ed25519_only",
+      };
+    }
     const secret = process.env.ARIFOS_SESSION_SECRET;
     if (!secret) return { valid: false, reason: "ARIFOS_SESSION_SECRET not set" };
     const parts = token.split(".");
