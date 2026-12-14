@@ -25,6 +25,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { hostProvenanceSkipReason } from "./hostProvenance.js";
 import { FORGE_POLICY_OMITTED_TOOL, McpPolicyGate, type ToolCallRequest } from "../src/domain/governance/McpPolicyGate.js";
 
 const SECRET = "housekeeping-test-secret-0123456789ab";
@@ -128,7 +129,7 @@ test("an unauthenticated caller loses the credential-bearing external servers", 
 
 // ─── §3 — a verified caller is unaffected ───────────────────────────────
 
-test("a verified session still resolves to the sovereign policy", () => {
+test("a verified session still resolves to the sovereign policy", { skip: hostProvenanceSkipReason() }, () => {
   const gate = new McpPolicyGate();
   const sessionId = "session-verified-1";
   const act = mintAct("ARIF", sessionId);
@@ -154,7 +155,7 @@ test("OBSERVE-class access for an unverified caller is preserved", () => {
   }
 });
 
-test("sovereign allow_by_default is false and one omitted tool is a policy deny", () => {
+test("sovereign allow_by_default is false and one omitted tool is a policy deny", { skip: hostProvenanceSkipReason() }, () => {
   const gate = new McpPolicyGate();
   assert.equal(gate.getPinStatus().allow_by_default, false);
   assert.equal(gate.getPinStatus().pin_violated, false);
