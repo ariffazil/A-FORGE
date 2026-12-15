@@ -122,6 +122,30 @@ jobs:
           bwrap --version >/dev/null && firejail --version >/dev/null
           echo "parity: /root/A-FORGE + /root/arifOS + telemetry dir ready"
 
+      # Gate 0 refusal-gate fixture (CI parity). The real gate
+      # (/opt/arifos/refusal-gate/gate.py) is a deployed VPS artifact with no repo
+      # source, so it is absent on runners: checkRefusalGate fail-closes to
+      # REFUSAL_HOLD and every test that dispatches a real tool through core
+      # (actLeaseScope #83/#84) fails for a host reason, not the code under test
+      # (main red since 2026-12-13 — runs 49092520469, 49298987190). The fixture
+      # models "gate present, no refusal store": refusal_store._lines() returns []
+      # for a missing store, so the real gate allows in that state too — the local
+      # VPS run of the same tests passes against the real gate. Production src/ is
+      # untouched and the VPS gate still fail-closes. NOT the production gate.
+      - name: Refusal gate fixture (Gate 0 host parity)
+        run: |
+          sudo mkdir -p /opt/arifos/refusal-gate
+          sudo tee /opt/arifos/refusal-gate/gate.py > /dev/null <<'PYEOF'
+          # CI FIXTURE — NOT the production refusal gate. See step comment.
+          import json, sys
+          args = sys.argv[1:]
+          scope = args[args.index("--scope") + 1] if "--scope" in args else ""
+          sys.stdout.write(json.dumps({"allow": True, "block": False, "hold": False, "target": scope, "blocking": []}))
+          sys.exit(0)
+          PYEOF
+          python3 /opt/arifos/refusal-gate/gate.py check --scope probe:fixture --json
+          echo "parity: Gate 0 refusal-gate fixture installed"
+
       - name: Build
         run: npm run build
       - name: Test
