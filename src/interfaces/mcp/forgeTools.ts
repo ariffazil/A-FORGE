@@ -2419,10 +2419,11 @@ export function registerResilienceTools(server: McpServer): void {
       actor_id: z.string().describe("The actor executing the change"),
       session_id: z.string().describe("The active session ID"),
       action_details: z.string().describe("Details of the modifications made"),
-      evidence: z.array(z.string()).describe("List of evidence/checks validated"),
+      evidence: z.union([z.string(), z.array(z.string())]).describe("Evidence/checks validated. Terima SATU string (bentuk ingress/coolingVerbs) atau array (bentuk kanun); dinormalize ke array di sempadan ini."),
       verdict: z.enum(["PROCEED", "HOLD", "VOID", "SABAR"]).default("PROCEED"),
     },
     async ({ actor_id, session_id, action_details, evidence, verdict }) => {
+      const evidenceList = Array.isArray(evidence) ? evidence : [evidence];
       const receiptId = `DRAFT-${randomUUID().substring(0, 8)}`;
       const timestamp = new Date().toISOString();
       const draftText = `
@@ -2437,7 +2438,7 @@ export function registerResilienceTools(server: McpServer): void {
 ${action_details}
 
 ## Evidence Validated
-${evidence.map(e => `- ${e}`).join("\n")}
+${evidenceList.map(e => `- ${e}`).join("\n")}
 
 ## Authority Boundary
 Drafted under A-FORGE resilience protocol. This draft receipt is unsealed.
