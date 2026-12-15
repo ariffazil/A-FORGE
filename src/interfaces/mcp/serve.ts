@@ -46,6 +46,7 @@ import { aThinkCheck, aThinkErrorResponse } from "../../domain/governance/aThink
 import { assertActMutationGateOrExit } from "../../infrastructure/governance/actIngress.js";
 import { classifyTool, requiresGovernance } from "../../domain/governance/actionClassifier.js";
 import { validateSession, validateSessionAsync } from "../../domain/session/sessionGate.js";
+import { getZodJsonType } from "./zodSchemaType.js";
 
 const _mcpPkg = JSON.parse(fs.readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"));
 const MCP_VERSION = `v${_mcpPkg.version}`;
@@ -848,18 +849,6 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
               return false;
             };
 
-            const getZodType = (v: any): string => {
-              if (!v) return "string";
-              let cur = v;
-              while (cur._def?.innerType) cur = cur._def.innerType;
-              const tn = String(cur._def?.typeName || "").toLowerCase();
-              if (tn.includes("number") || tn.includes("bigint")) return "number";
-              if (tn.includes("boolean")) return "boolean";
-              if (tn.includes("array")) return "array";
-              if (tn.includes("object") || tn.includes("record")) return "object";
-              return "string";
-            };
-
             const { classifyTool } = await import("../../domain/governance/actionClassifier.js");
             const tools = getServerTools().map(t => {
               const name = t.name;
@@ -915,11 +904,11 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
                   if (!isOpt) required.push(k);
                   if (compactLevel >= 1) {
                     // Compact: just type hint, no description
-                    properties[k] = { type: getZodType(v) };
+                    properties[k] = { type: getZodJsonType(v) };
                   } else {
                     // Full: type + description + optional flag
                     properties[k] = {
-                      type: getZodType(v),
+                      type: getZodJsonType(v),
                       description: v.description || "",
                     };
                   }
@@ -991,18 +980,6 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
               return false;
             };
 
-            const getZodType = (v: any): string => {
-              if (!v) return "string";
-              let cur = v;
-              while (cur._def?.innerType) cur = cur._def.innerType;
-              const tn = String(cur._def?.typeName || "").toLowerCase();
-              if (tn.includes("number") || tn.includes("bigint")) return "number";
-              if (tn.includes("boolean")) return "boolean";
-              if (tn.includes("array")) return "array";
-              if (tn.includes("object") || tn.includes("record")) return "object";
-              return "string";
-            };
-
             const { classifyTool } = await import("../../domain/governance/actionClassifier.js");
             const actionClass = classifyTool(t.name);
             const isObserve = actionClass === "OBSERVE";
@@ -1017,7 +994,7 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
                 const isOpt = isZodOptional(v);
                 if (!isOpt) required.push(k);
                 properties[k] = {
-                  type: getZodType(v),
+                  type: getZodJsonType(v),
                   description: v.description || "",
                 };
               }
