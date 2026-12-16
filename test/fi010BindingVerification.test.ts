@@ -8,8 +8,13 @@ import test from "node:test";
 import {
   canonicalActionFingerprint,
   canonicalJson,
+  canonicalReceiptHash,
+  commitExecutionReceipt,
+  computeActFingerprint,
+  signExecutionReceiptHmac,
   verifyExecutionBinding,
 } from "../src/infrastructure/governance/bindingVerifier.js";
+import { buildFlowReceipt, withFlowReceipt } from "../src/interfaces/mcp/core.js";
 import { forgeSkill } from "../src/domain/forge/skill/skillForge.js";
 import { gateToolIngress } from "../src/infrastructure/governance/actIngress.js";
 
@@ -258,4 +263,185 @@ test("FI-010: gateToolIngress stamps correlation IDs into ACT decision event JSO
     else process.env.ACT_DECISION_EVENT_DIR = prevDir;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("FI-010 P1a: canonicalReceiptHash & HMAC signing determinism", () => {
+  const payload = {
+    binding_id: "f6b-p1a-001",
+    seal_verdict_id: "SEAL-p1a-001",
+    act_fingerprint: "sha256:abcdef0123456789",
+    actor_id: "333-AGI",
+    action: "write",
+    resource: "repo/file.ts",
+    execution_state: "SUCCEEDED",
+    receipt_id: "rcpt-001",
+    effect_digest: "",
+  };
+  const h1 = canonicalReceiptHash(payload);
+  const h2 = canonicalReceiptHash({ ...payload });
+  assert.equal(h1, h2);
+  assert.match(h1, /^[0-9a-f]{64}$/);
+  const sig = signExecutionReceiptHmac(h1, "test-only-dummy-hmac-key-32-bytes");
+  assert.match(sig, /^[0-9a-f]{64}$/);
+});
+
+test("FI-010 P1a: commitExecutionReceipt positive & WRITE_FAILED negative paths", async () => {
+  const secret = "test-only-dummy-hmac-key-32-bytes";
+  const req = {
+    binding_id: "f6b-p1a-002",
+    seal_verdict_id: "SEAL-p1a-002",
+    act_fingerprint: computeActFingerprint("act_v1.dummy.token"),
+    actor_id: "333-AGI",
+    action: "write",
+    resource: "repo/file.ts",
+    execution_state: "SUCCEEDED",
+    receipt_id: "rcpt-002",
+  };
+
+  let capturedBody: Record<string, unknown> = {};
+  const okRes = await commitExecutionReceipt(req, {
+    sessionSecret: secret,
+    fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBody = JSON.parse(String(init?.body || "{}"));
+      return new Response(
+        JSON.stringify({
+          valid: true,
+          status: "VERIFIED_SIGNED",
+          reason_code: "VERIFIED_SIGNED",
+          receipt_sig_status: "VALID",
+          attempt_id: "att-123",
+          binding_id: "f6b-p1a-002",
+          receipt_id: "rcpt-002",
+          receipt_hash: capturedBody.receipt_hash,
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch,
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.receipt_status, "VERIFIED_SIGNED");
+  assert.equal(okRes.receipt_sig_status, "VALID");
+  assert.equal(capturedBody.sig_alg, "hmac-sha256");
+  assert.equal(
+    capturedBody.signature,
+    signExecutionReceiptHmac(String(capturedBody.receipt_hash), secret),
+  );
+
+  // HTTP 403 reject -> WRITE_FAILED (never lie VERIFIED)
+  const rejRes = await commitExecutionReceipt(req, {
+    sessionSecret: secret,
+    fetchImpl: (async () =>
+      new Response(
+        JSON.stringify({ valid: false, status: "REJECT", reason_code: "INVALID_SIGNATURE" }),
+        { status: 403 },
+      )) as typeof fetch,
+  });
+  assert.equal(rejRes.ok, false);
+  assert.equal(rejRes.receipt_status, "WRITE_FAILED");
+  assert.equal(rejRes.receipt_sig_status, "UNVERIFIED");
+
+  // Network throw -> WRITE_FAILED
+  const netFailRes = await commitExecutionReceipt(req, {
+    sessionSecret: secret,
+    fetchImpl: (async () => {
+      throw new Error("ECONNREFUSED");
+    }) as typeof fetch,
+  });
+  assert.equal(netFailRes.ok, false);
+  assert.equal(netFailRes.receipt_status, "WRITE_FAILED");
+
+  // Missing secret & signature -> WRITE_FAILED locally
+  const prevSecret = process.env.ARIFOS_SESSION_SECRET;
+  delete process.env.ARIFOS_SESSION_SECRET;
+  try {
+    const noSecretRes = await commitExecutionReceipt(req);
+    assert.equal(noSecretRes.ok, false);
+    assert.equal(noSecretRes.receipt_status, "WRITE_FAILED");
+  } finally {
+    if (prevSecret !== undefined) process.env.ARIFOS_SESSION_SECRET = prevSecret;
+  }
+});
+
+test("FI-010 P1a: buildFlowReceipt & withFlowReceipt carry signed fields and record WRITE_FAILED on commit failure", async () => {
+  const receipt = buildFlowReceipt("forge_filesystem", "333-AGI", "SEAL-s1", 12, false, {
+    receipt_id: "rcpt-flow-1",
+    binding_id: "f6b-flow-1",
+    act_fingerprint: "sha256:0123456789abcdef",
+    receipt_hash: "a".repeat(64),
+    signature: "b".repeat(64),
+    sig_alg: "hmac-sha256",
+    receipt_status: "VERIFIED_SIGNED",
+  });
+  assert.equal(receipt.receipt_id, "rcpt-flow-1");
+  assert.equal(receipt.cooling_decision, "None");
+  const payload = receipt.payload as Record<string, unknown>;
+  assert.equal(payload.binding_id, "f6b-flow-1");
+  assert.equal(payload.act_fingerprint, "sha256:0123456789abcdef");
+  assert.equal(payload.receipt_hash, "a".repeat(64));
+  assert.equal(payload.signature, "b".repeat(64));
+  assert.equal(payload.receipt_status, "VERIFIED_SIGNED");
+
+  const capturedIngest: Array<Record<string, unknown> | undefined> = [];
+  const wrappedOk = withFlowReceipt(
+    "forge_filesystem",
+    async () => ({ content: [{ type: "text", text: "ok" }] }),
+    {
+      sessionSecret: "test-only-dummy-hmac-key-32-bytes",
+      commitFn: async (r) => ({
+        ok: true,
+        receipt_status: "VERIFIED_SIGNED",
+        receipt_sig_status: "VALID",
+        reason_code: "VERIFIED_SIGNED",
+        reason: "ok",
+        binding_id: r.binding_id,
+        receipt_id: r.receipt_id,
+        receipt_hash: r.receipt_hash || "",
+      }),
+      ingestFn: (_tool, _actor, _sess, _dur, _err, extra) => {
+        capturedIngest.push(extra as Record<string, unknown> | undefined);
+      },
+    },
+  );
+  await wrappedOk(
+    {
+      actor_id: "333-AGI",
+      session_id: "SEAL-s1",
+      f6_binding_id: "f6b-flow-1",
+      f6_action: "write",
+      f6_resource: "repo/x.ts",
+      act: "act_v1.dummy.sig",
+    },
+    {},
+  );
+  assert.equal(capturedIngest.length, 1);
+  assert.equal(capturedIngest[0]?.receipt_status, "VERIFIED_SIGNED");
+  assert.equal(capturedIngest[0]?.binding_id, "f6b-flow-1");
+  assert.ok(String(capturedIngest[0]?.signature || "").length === 64);
+
+  // Commit failure -> WRITE_FAILED recorded (never VERIFIED)
+  const wrappedFail = withFlowReceipt(
+    "forge_filesystem",
+    async () => ({ content: [{ type: "text", text: "ok" }] }),
+    {
+      sessionSecret: "test-only-dummy-hmac-key-32-bytes",
+      commitFn: async () => {
+        throw new Error("kernel down");
+      },
+      ingestFn: (_tool, _actor, _sess, _dur, _err, extra) => {
+        capturedIngest.push(extra as Record<string, unknown> | undefined);
+      },
+    },
+  );
+  await wrappedFail(
+    {
+      actor_id: "333-AGI",
+      session_id: "SEAL-s1",
+      f6_binding_id: "f6b-flow-1",
+      f6_action: "write",
+      f6_resource: "repo/x.ts",
+    },
+    {},
+  );
+  assert.equal(capturedIngest.length, 2);
+  assert.equal(capturedIngest[1]?.receipt_status, "WRITE_FAILED");
 });
