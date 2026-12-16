@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "fs";
 import { execFileSync } from "node:child_process";
 import { computeDeploymentDrift } from "../infrastructure/attestation/deploymentDrift.js";
+import { buildOwnerSummary } from "./healthOwnerSummary.js";
 import * as http from "http";
 
 const _pkg = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
@@ -1193,8 +1194,10 @@ app.get("/health", async (_req: Request, res: Response) => {
   // 2026-11-21 (333-AGI): pin violation now flips ok/degraded_mode/status —
   // the heartbeat reads verdict/status, so health must be able to go red.
   const policyGateStatus = getMcpPolicyGate().getPinStatus();
+  const healthOk =
+    !isDegradedMode && !deploymentDrift && !policyGateStatus.pin_violated;
   res.json({
-    ok: !isDegradedMode && !deploymentDrift && !policyGateStatus.pin_violated, // legacy alias — prefer status
+    ok: healthOk, // legacy alias — prefer status
     degraded_mode: isDegradedMode || deploymentDrift || policyGateStatus.pin_violated,
     service: "A-FORGE-sense",
     version: FORGE_VERSION,
@@ -1247,13 +1250,7 @@ app.get("/health", async (_req: Request, res: Response) => {
       stale_after_seconds: 300,
       expired_after_seconds: 3600,
     },
-    owner_summary: {
-      color: identityHash !== "UNAVAILABLE" ? "GREEN" : "YELLOW",
-      reasons:
-        identityHash !== "UNAVAILABLE"
-          ? ["identity_present", "service_healthy"]
-          : ["identity_missing"],
-    },
+    owner_summary: buildOwnerSummary(healthOk, identityHash),
     // Canonical 7-field health schema (federation convention).
     // A-FORGE does not adjudicate; final authority is always ARIF.
     final_authority: "ARIF",
