@@ -104,7 +104,7 @@ curl -sf http://localhost:7072/health | jq '{status, commit, tools_listed, state
 curl -sf http://localhost:7072/tools/list | jq 'map({name, description})[:5]'
 ```
 
-The refusal evidence is a **measured observation**, not a demo script: on 2026-10-11 a MUTATE-class call without presented authority was stopped by `A_THINK_GUARD` (`BUDGET: max_tools=0`). A packaged `proof:unauthorized-mutation-refusal` fixture does **not** exist yet — building a reproducible fixture is an open work item (see Known Defects); we do not document commands that do not exist.
+The refusal evidence is a **measured observation**, not a demo script: on 2026-10-11 a MUTATE-class call without presented authority was stopped by `A_THINK_GUARD` (`BUDGET: max_tools=0`). A runnable proof now exists (added 2026-12-13): `npm run proof:unauthorized-mutation-refusal` builds the project and runs 7 hermetic tests showing that `forge_git` and `forge_shell` return `allowed:false` in FAST, THINK and GOVERN mode (DENY or HOLD, never ALLOW) and that the MCP error carries `gate=A_THINK_GUARD`. It proves the guard layer only: not SEAL binding, not identity, and not tools without an affordance card (those are passed to the action classifier by design, `aThinkGuard.ts:407`).
 
 ---
 
@@ -148,11 +148,11 @@ Each defect is a measured observation (hand-audit 2026-10-11; receipts in [`CURR
 
 | Defect | Consequence | Status |
 |---|---|---|
-| Invocation-telemetry writer has governance fields, but the registration wrapper never feeds them | `withInvocationLog` (`invocationLog.ts:226`) omits `verdict`/`gate`/`refusal_cause`, so a kernel HOLD still persists as `ok:true` with `verdict:null` | **Open** — partial fix only (fields + HOLD/VOID `ok:false` default live at `invocationLog.ts:123`); measured 2026-10-25: 331/331 A-FORGE ledger lines carry `verdict:null` |
-| Refusal cause (`A_THINK_GUARD`) logged 0× | the ledger cannot explain why a refusal happened | **Open** — re-measured 2026-10-25: `refusal_cause` non-null in 0 of 22,492 ledger lines |
+| Invocation-telemetry writer has governance fields, but the registration wrapper never feeds them | `verdict`, `gate`, `refusal_cause` would not reach the ledger and a kernel HOLD would persist as `ok:true` | **Fixed in code, runtime not re-measured** — at `2039a5e` `withInvocationLog` (`src/infrastructure/metrics/invocationLog.ts:326-366`) reads the governance outcome, passes `verdict`/`gate`/`refusalCause`, and settles `ok:false` on a denial verdict (tests: `invocationLog.test.ts`). The 2026-10-25 ledger figure (331/331 `verdict:null`) predates this and has not been re-measured. |
+| Refusal cause (`A_THINK_GUARD`) logged 0× | the ledger cannot explain why a refusal happened | **Open until re-measured** — the wrapper now passes `refusalCause` (see above) but the last measurement (2026-10-25: 0 of 22,492 lines) is older than that code. |
 | `sessionGate.ts:315` inferred `verified` from `verdict === "SEAL"` | a verdict string is not identity evidence | **Fixed** (2026-10-25 probe) — inference removed at `sessionGate.ts:316-319`; `interfaces/mcp/core.ts:1488-89` binds identity only via `actor.actor_verified === true` |
 | Default session ids manufactured with `SEAL-` prefix | `SEAL` label collision in this codebase | **Open** |
-| No reproducible unauthorised-mutation refusal fixture | refusal is evidenced by observation, not by a runnable proof | **Open** — build fixture first, then document it |
+| No reproducible unauthorised-mutation refusal fixture | refusal is evidenced by observation, not by a runnable proof | **Fixed for the guard layer** (2026-12-13) — `npm run proof:unauthorized-mutation-refusal`, 7 tests; scope and limits stated in [30-second proof](#30-second-proof-read-only) |
 
 ---
 
