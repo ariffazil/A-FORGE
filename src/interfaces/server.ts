@@ -58,6 +58,7 @@ import { isDegradedMode } from "../domain/governance/QQQRuntime.js";
 import { createVaultMerkleRouter } from "./routes/vaultMerkleRoutes.js";
 import { createRepoStewardRouter } from "./routes/repoStewardRoutes.js";
 import { callMCP } from "./mcp/client.js";
+import { routeExecuteTool } from "./executeRouter.js";
 import { server as mcpServer } from "./mcp/core.js";
 import { validateLeaseForTool } from "./mcp/forgeTools.js";
 import {
@@ -828,7 +829,7 @@ app.post("/execute", async (req: Request, res: Response) => {
     }
 
     const mergedArgs = { ...(args ?? {}), session_id, actor_id };
-    const result = await callMCP(tool, mergedArgs);
+    const { route: executionRoute, result } = await routeExecuteTool(tool, mergedArgs);
 
     // ── Register Earth measurement witness after successful tool call ──
     if (session_id && actionClass !== "OBSERVE" && actionClass !== "SUGGEST") {
@@ -856,6 +857,7 @@ app.post("/execute", async (req: Request, res: Response) => {
     res.json({
       ok: true,
       tool,
+      route: executionRoute,
       result,
       action_class: actionClass,
       adat_enforced: true,
