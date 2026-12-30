@@ -17,6 +17,8 @@
  * DITEMPA BUKAN DIBERI — Forged, Not Given
  */
 
+import { isReadOnlyCommandLine } from "./readOnlyCommand.js";
+
 // ── Classification Result ──────────────────────────────────────────────────
 
 export type JudgeDecision = "allow" | "gate" | "deny";
@@ -263,7 +265,9 @@ function trySafe(command: string): boolean {
     }
     if (!SAFE_PROGRAMS.has(base)) return false;
   }
-  return parts.some((p) => p.trim().length > 0);
+  // Names are not enough: `find -delete`, `sed -i`, `git branch x` and `ls $(...)`
+  // all start with a SAFE program. The arguments have to be read-only too.
+  return parts.some((p) => p.trim().length > 0) && isReadOnlyCommandLine(command);
 }
 
 function isSafeProgramSegment(seg: { program: string; args: string[]; redirects: unknown[] }): boolean {

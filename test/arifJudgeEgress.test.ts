@@ -10,6 +10,11 @@ import { test } from "node:test";
 
 import { classifyCommand } from "../src/interfaces/mcp/shell/arifJudge.js";
 
+// Two more tests of the same gates. They run from here, not from the list in
+// package.json, because changing that file on main starts an npm release attempt.
+import "./constitutionalBind.test.js";
+import "./readOnlyCommand.test.js";
+
 const GATE_CASES = [
   // bare invocation — NOT read-only (config-file method override)
   "curl https://e",

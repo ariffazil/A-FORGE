@@ -7,6 +7,7 @@
  * with a structured reason. There is no warn mode and no bypass flag.
  */
 import { createHash } from "node:crypto";
+import { isReadOnlyCommandLine } from "./shell/readOnlyCommand.js";
 
 export type Refusal = { blocked: true; code: string; reasons: string[] };
 export type BindVerdict = Refusal | { blocked: false };
@@ -21,7 +22,9 @@ const READ_ONLY_PREFIXES = [
 
 export function isReadOnlyCommand(command: string): boolean {
   const c = command.trim().replace(/^sudo\s+/, "");
-  return READ_ONLY_PREFIXES.some((p) => c === p || c.startsWith(p + " "));
+  // The prefix says nothing about what follows it (`ls; touch x`, `echo x > f`),
+  // so the whole line has to be read-only as well.
+  return READ_ONLY_PREFIXES.some((p) => c === p || c.startsWith(p + " ")) && isReadOnlyCommandLine(c);
 }
 
 function canon(o: any): string {
