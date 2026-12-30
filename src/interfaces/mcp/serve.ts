@@ -16,7 +16,7 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -50,6 +50,79 @@ import { getZodJsonType } from "./zodSchemaType.js";
 
 const _mcpPkg = JSON.parse(fs.readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"));
 const MCP_VERSION = `v${_mcpPkg.version}`;
+
+export function isLoopbackHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return true;
+  const h = hostHeader.trim().toLowerCase();
+  return (
+    h === "127.0.0.1" ||
+    h.startsWith("127.0.0.1:") ||
+    h === "localhost" ||
+    h.startsWith("localhost:") ||
+    h === "[::1]" ||
+    h.startsWith("[::1]:")
+  );
+}
+
+export function verifyAforgeBearerHeader(
+  authHeader: string | undefined,
+  opts: { signingKey?: string; staticToken?: string; nowSec?: number },
+): { ok: boolean; reason: string; sub?: string } {
+  const signingKey = (opts.signingKey || "").trim();
+  const staticToken = (opts.staticToken || "").trim();
+  if (!signingKey && !staticToken) {
+    return { ok: false, reason: "no_auth_secret_configured" };
+  }
+  if (!authHeader || typeof authHeader !== "string") {
+    return { ok: false, reason: "missing_authorization" };
+  }
+  const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+  if (!match) {
+    return { ok: false, reason: "malformed_authorization" };
+  }
+  const token = match[1];
+
+  // 1. Constant-time match against dedicated tailnet static token.
+  if (staticToken) {
+    const a = Buffer.from(token);
+    const b = Buffer.from(staticToken);
+    if (a.length === b.length && timingSafeEqual(a, b)) {
+      return { ok: true, reason: "static_token_ok", sub: "tailnet-static" };
+    }
+  }
+
+  // 2. HS256 JWT verified against shared ARIFOS_OAUTH_SIGNING_KEY.
+  const parts = token.split(".");
+  if (parts.length === 3 && signingKey) {
+    try {
+      const header = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
+      if (header?.alg !== "HS256") {
+        return { ok: false, reason: "jwt_unsupported_alg" };
+      }
+      const expected = createHmac("sha256", signingKey)
+        .update(`${parts[0]}.${parts[1]}`)
+        .digest();
+      const got = Buffer.from(parts[2], "base64url");
+      if (expected.length !== got.length || !timingSafeEqual(expected, got)) {
+        return { ok: false, reason: "jwt_invalid_signature" };
+      }
+      const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      const nowSec = opts.nowSec ?? Math.floor(Date.now() / 1000);
+      if (typeof payload?.exp !== "number" || nowSec >= payload.exp) {
+        return { ok: false, reason: "jwt_expired" };
+      }
+      return {
+        ok: true,
+        reason: "jwt_ok",
+        sub: typeof payload.sub === "string" ? payload.sub : "jwt",
+      };
+    } catch {
+      return { ok: false, reason: "jwt_malformed" };
+    }
+  }
+
+  return { ok: false, reason: "invalid_bearer_token" };
+}
 
 /**
  * Rewrite completions that say SEAL without kernel evidence. Kernel owns that word.
@@ -626,7 +699,11 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
     }, SESSION_CLEANUP_INTERVAL_MS);
     sessionCleanupTimer.unref();
 
-    const httpServer = createServer(async (req, res) => {
+    const handleHttp = async (
+      req: import("node:http").IncomingMessage,
+      res: import("node:http").ServerResponse,
+      forceBearer: boolean,
+    ) => {
       // CORS
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
@@ -658,7 +735,7 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
         res.setHeader("X-RateLimit-Remaining", rateCheck.remaining.toString());
       }
 
-      // Health endpoint
+      // Health endpoint — unauthenticated for FRAME/heartbeats
       if (req.url === "/health" || (req.url === "/" && req.method === "GET")) {
         const now = Date.now();
         // Workstream A (2026-10-31): the health payload must state the ledger's
@@ -700,6 +777,32 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
         return;
       }
 
+      // Tailnet / Bearer auth gate (2026-12-28 F13 mandate):
+      // Unconditionally enforced on the dedicated tailnet listener (forceBearer=true),
+      // when AFORGE_REQUIRE_BEARER=1, or for any non-loopback Host header.
+      const requireBearer =
+        forceBearer ||
+        process.env.AFORGE_REQUIRE_BEARER === "1" ||
+        !isLoopbackHost(req.headers.host);
+      if (requireBearer) {
+        const check = verifyAforgeBearerHeader(req.headers.authorization, {
+          signingKey: process.env.ARIFOS_OAUTH_SIGNING_KEY,
+          staticToken: process.env.AFORGE_TAILNET_BEARER_TOKEN,
+        });
+        if (!check.ok) {
+          res.writeHead(401, {
+            "Content-Type": "application/json",
+            "WWW-Authenticate": 'Bearer realm="a-forge-mcp"',
+          });
+          res.end(JSON.stringify({
+            error: "unauthorized",
+            message: "Bearer token required for tailnet A-FORGE MCP access",
+            reason: check.reason,
+          }));
+          return;
+        }
+      }
+
       // MCP handler
       if (req.url === "/mcp" || req.url?.startsWith("/mcp?")) {
         // GET /mcp — discovery for external clients
@@ -713,8 +816,10 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
             version: MCP_VERSION,
             protocolVersion: PROTOCOL_VERSION,
             transport: "streamable-http",
-            authentication: "none",
-            note: "No API key, no OAuth, no token. Open MCP endpoint.",
+            authentication: requireBearer ? "bearer" : "none",
+            note: requireBearer
+              ? "Bearer token required (ARIFOS_OAUTH_SIGNING_KEY HS256 JWT or tailnet static token)."
+              : "Loopback-only local endpoint. Tailnet listener requires Bearer auth.",
             endpoints: {
               initialize: "POST /mcp",
               tools_list: "POST /mcp → tools/list (?compact=1|2 or X-Compact header)",
@@ -1665,11 +1770,26 @@ export async function startMcpServer(transportType: "stdio" | "sse" | "streamabl
 
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Not found", path: req.url }));
-    });
+    };
 
+    const httpServer = createServer((req, res) => {
+      void handleHttp(req, res, false);
+    });
     httpServer.listen(port, "127.0.0.1", () => {
       process.stderr.write(`[A-FORGE-MCP] HTTP server listening on 127.0.0.1:${port}\n`);
     });
+
+    const tailnetPort = Number(process.env.AFORGE_TAILNET_PORT || 0);
+    if (tailnetPort > 0 && tailnetPort !== port) {
+      const tailnetServer = createServer((req, res) => {
+        void handleHttp(req, res, true);
+      });
+      tailnetServer.listen(tailnetPort, "127.0.0.1", () => {
+        process.stderr.write(
+          `[A-FORGE-MCP] Tailnet Bearer-gated HTTP server listening on 127.0.0.1:${tailnetPort}\n`,
+        );
+      });
+    }
   }
 }
 
