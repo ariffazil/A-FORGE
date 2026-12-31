@@ -1,12 +1,12 @@
 <!-- CURRENT-VERIFIED-STATE :: 2026-10-11 hand-audit evidence lives in the GENERATED block below + docs/state/forge-state.json · pre-doctrine text: docs/archive/README-2026-10-16-pre-doctrine.md -->
 
 <!-- SOT-MANIFEST
-federation_release: v2026.09.30-fix
-last_verified: 2026-12-13T07:03:53Z
-live_commit: 0758dac (runtime-reported via :7072/health, 2026-12-13)
+federation_release: v2026.12.6
+last_verified: 2026-12-31T02:03:00Z (public /health; the generated block below carries its own date)
+live_commit: e90d117 (deployed_commit on https://forge.arif-fazil.com/health, 2026-12-31; a dated observation, ask /health for now)
 sense_port: 7071 (healthy)
 forge_port: 7072 (healthy)
-tools_live: 99 (tools_listed via :7072/health · re-probed 2026-12-13) · 88 stateless
+tools_live: 99 (tool_count on the public /health · re-probed 2026-12-31) · 88 stateless (last measured 2026-12-13)
 authority_ceiling: 777_FORGE (execution only — never adjudicate)
 apex_zen: A2A delegates ⊥ MCP equips ⊥ ACT mutates ⊥ arifOS governs ⊥ F13 decides
 act_ingress: HMAC-SHA256 PATH PRESENT · end-to-end identity binding NOT proven (sessionGate verdict-string inference is an open defect — see generated block)
@@ -100,6 +100,10 @@ npm ci && npm run build && npm start
 # inspect the live registry — no session, no mutation
 curl -sf http://localhost:7072/health | jq '{status, commit, tools_listed, stateless_tools}'
 # → { "status": "healthy", "commit": "0758dac", "tools_listed": 99, "stateless_tools": 88 }   (probe 2026-12-13)
+
+# the same check against the public address, no install needed
+curl -sf https://forge.arif-fazil.com/health | jq '{status, deployed_commit, tool_count}'
+# → { "status": "healthy", "deployed_commit": "e90d117", "tool_count": 99 }   (probe 2026-12-31)
 
 curl -sf http://localhost:7072/tools/list | jq 'map({name, description})[:5]'
 ```
@@ -235,7 +239,7 @@ The federation is a collaboration of specialized components. Each has one purpos
 | [WELL](https://github.com/ariffazil/WELL) | How are the people and the machines holding up? | Reflects vitality. Never diagnoses or judges fitness. |
 | [HERMES](https://hermes.arif-fazil.com) | Does meaning survive the crossing between the world and the federation? | Relays and translates signals at the boundary. Owns no constitutional plane. |
 | [FRAME](https://github.com/ariffazil/FRAME) | What can actually be witnessed and verified? | Observes. Its output is evidence, never a verdict. |
-| [CHRON](https://github.com/ariffazil/CHRON) | What did we expect, what happened, and what should change? | Tracks consequences through time and scores predictions against outcomes. |
+| [CHRON](https://chron.arif-fazil.com/) | What did we expect, what happened, and what should change? | Tracks consequences through time and scores predictions against outcomes. |
 | FED | Which AI capability fits this task? | Advises on inference routing. Grants no authority. |
 | [arifFlow](https://github.com/ariffazil/arifFLOW) | Did the work leave an honest trace? | Metabolizes receipts. Never adjudicates. |
 | VAULT999 | What governed record must be preserved? | Append-only ledger inside arifOS, written only through `arif_seal`. |
