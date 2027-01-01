@@ -64,12 +64,26 @@ import { enforceMcpFloor, floorErrorResponse } from "../../domain/governance/mcp
 // canonical emitter. Legacy sinks (local RealityLedger, sealTerminal) remain
 // local-state-only by design and are NOT receipt authority.
 import { randomUUID } from "node:crypto";
+import {
+  canonicalReceiptHash,
+  commitExecutionReceipt,
+  computeActFingerprint,
+  signExecutionReceiptHmac,
+} from "../../infrastructure/governance/bindingVerifier.js";
 
 export interface FlowReceiptExtra {
   step_type?: string;
   floor_verdict?: string;
   gate?: string;
   source?: string;
+  receipt_id?: string;
+  binding_id?: string;
+  seal_verdict_id?: string;
+  act_fingerprint?: string;
+  receipt_hash?: string;
+  signature?: string;
+  sig_alg?: string;
+  receipt_status?: string;
 }
 
 let _flowReceiptSeq = 0;
@@ -112,7 +126,7 @@ export function buildFlowReceipt(
   extra?: FlowReceiptExtra,
 ): Record<string, unknown> {
   return {
-    receipt_id: randomUUID(),
+    receipt_id: extra?.receipt_id || randomUUID(),
     created_at: new Date().toISOString(),
     actor_id: actorId || "aforge",
     session_id: sessionId || "mcp-unbound",
@@ -128,6 +142,13 @@ export function buildFlowReceipt(
       tool: toolName,
       source: extra?.source ?? "aforge-exec-hook-p1-5-full",
       ...(extra?.gate ? { gate: extra.gate } : {}),
+      ...(extra?.binding_id ? { binding_id: extra.binding_id } : {}),
+      ...(extra?.seal_verdict_id ? { seal_verdict_id: extra.seal_verdict_id } : {}),
+      ...(extra?.act_fingerprint ? { act_fingerprint: extra.act_fingerprint } : {}),
+      ...(extra?.receipt_hash ? { receipt_hash: extra.receipt_hash } : {}),
+      ...(extra?.signature ? { signature: extra.signature } : {}),
+      ...(extra?.sig_alg ? { sig_alg: extra.sig_alg } : {}),
+      ...(extra?.receipt_status ? { receipt_status: extra.receipt_status } : {}),
     },
   };
 }
@@ -152,6 +173,81 @@ export function postFlowReceipt(
   } catch { /* never blocks */ }
 }
 
+async function _commitAndBuildBoundExtra(
+  toolName: string,
+  actor: string,
+  argsObj: Record<string, unknown>,
+  isErr: boolean,
+  baseExtra: FlowReceiptExtra | undefined,
+  opts?: { commitFn?: typeof commitExecutionReceipt; sessionSecret?: string },
+): Promise<FlowReceiptExtra | undefined> {
+  const strArg = (k: string): string =>
+    typeof argsObj[k] === "string" ? (argsObj[k] as string).trim() : "";
+  const bindingId = strArg("f6_binding_id") || strArg("binding_id");
+  if (!bindingId) return baseExtra;
+
+  const receiptId = baseExtra?.receipt_id || randomUUID();
+  const sealVerdictId = strArg("seal_verdict_id");
+  const actToken =
+    strArg("session_token") || strArg("act") || strArg("sct") || strArg("arifos_sct");
+  const actFingerprint = computeActFingerprint(actToken);
+  const action = strArg("f6_action") || strArg("action") || toolName;
+  const resource =
+    strArg("f6_resource") || strArg("resource") || strArg("path") || strArg("target") || toolName;
+  const executionState = isErr ? "FAILED" : "SUCCEEDED";
+  const receiptHash = canonicalReceiptHash({
+    binding_id: bindingId,
+    seal_verdict_id: sealVerdictId,
+    act_fingerprint: actFingerprint,
+    actor_id: actor || "aforge",
+    action,
+    resource,
+    execution_state: executionState,
+    receipt_id: receiptId,
+    effect_digest: "",
+  });
+
+  const secret = (opts?.sessionSecret ?? process.env.ARIFOS_SESSION_SECRET ?? "").trim();
+  const signature = secret ? signExecutionReceiptHmac(receiptHash, secret) : "";
+  const commitFn = opts?.commitFn ?? commitExecutionReceipt;
+
+  let receiptStatus: "VERIFIED_SIGNED" | "WRITE_FAILED" = "WRITE_FAILED";
+  try {
+    const commitRes = await commitFn(
+      {
+        binding_id: bindingId,
+        seal_verdict_id: sealVerdictId || undefined,
+        act_fingerprint: actFingerprint,
+        actor_id: actor || "aforge",
+        action,
+        resource,
+        execution_state: executionState,
+        receipt_id: receiptId,
+        receipt_hash: receiptHash,
+        signature: signature || undefined,
+        sig_alg: "hmac-sha256",
+        act_token: actToken || undefined,
+      },
+      opts?.sessionSecret ? { sessionSecret: opts.sessionSecret } : undefined,
+    );
+    receiptStatus = commitRes.ok ? commitRes.receipt_status : "WRITE_FAILED";
+  } catch {
+    receiptStatus = "WRITE_FAILED";
+  }
+
+  return {
+    ...baseExtra,
+    receipt_id: receiptId,
+    binding_id: bindingId,
+    ...(sealVerdictId ? { seal_verdict_id: sealVerdictId } : {}),
+    ...(actFingerprint ? { act_fingerprint: actFingerprint } : {}),
+    receipt_hash: receiptHash,
+    ...(signature ? { signature } : {}),
+    sig_alg: "hmac-sha256",
+    receipt_status: receiptStatus,
+  };
+}
+
 /**
  * P1-5 FULL hook wrapper: outermost around the registration chokepoint so
  * success, isError, and thrown failures each mint exactly one receipt.
@@ -159,7 +255,13 @@ export function postFlowReceipt(
 export function withFlowReceipt(
   toolName: string,
   handler: (args: any, ctx: any) => Promise<any>,
+  opts?: {
+    commitFn?: typeof commitExecutionReceipt;
+    sessionSecret?: string;
+    ingestFn?: typeof postFlowReceipt;
+  },
 ): (args: any, ctx: any) => Promise<any> {
+  const emitFlow = opts?.ingestFn ?? postFlowReceipt;
   return async (args: any, ctx: any) => {
     const t0 = Date.now();
     const argsObj = (args && typeof args === "object") ? args : {};
@@ -168,10 +270,19 @@ export function withFlowReceipt(
     try {
       const res = await handler(args, ctx);
       const isErr = !!(res && typeof res === "object" && res.isError === true);
-      postFlowReceipt(toolName, actor, sess, Date.now() - t0, isErr);
+      const extra = await _commitAndBuildBoundExtra(toolName, actor, argsObj, isErr, undefined, opts);
+      emitFlow(toolName, actor, sess, Date.now() - t0, isErr, extra);
       return res;
     } catch (err) {
-      postFlowReceipt(toolName, actor, sess, Date.now() - t0, true, { source: "aforge-exec-threw" });
+      const extra = await _commitAndBuildBoundExtra(
+        toolName,
+        actor,
+        argsObj,
+        true,
+        { source: "aforge-exec-threw" },
+        opts,
+      );
+      emitFlow(toolName, actor, sess, Date.now() - t0, true, extra);
       throw err;
     }
   };
