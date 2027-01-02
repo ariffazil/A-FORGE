@@ -259,12 +259,37 @@ def _check_route_budget(model: str, messages, tools) -> tuple[bool, dict]:
     return allowed, receipt
 
 
+def _normalize_empty_tool_parameters(data: dict) -> int:
+    """Ensure OpenAI function tools carry a valid object schema for zero-arg tools.
+
+    Fixes MiniMax error 2013 ('function parameters is empty') when clients (e.g.
+    Qwen Code forwarding MCP tools) omit `function.parameters` or pass `{}` / `None`.
+    Does not alter tool names, descriptions, authority, or parameterized schemas.
+    """
+    tools = data.get("tools")
+    if not isinstance(tools, list):
+        return 0
+    patched = 0
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        fn = tool.get("function")
+        if not isinstance(fn, dict):
+            continue
+        params = fn.get("parameters")
+        if "parameters" not in fn or params is None or params == {}:
+            fn["parameters"] = {"type": "object", "properties": {}}
+            patched += 1
+    return patched
+
+
 class FedContextGuard(CustomGuardrail):
     """Pre-call context guardrail. Raises HTTPException to reject."""
 
     async def async_pre_call_hook(
         self, user_api_key_dict, cache, data: dict, call_type: str
     ):
+        _normalize_empty_tool_parameters(data)
         if not GUARD_ON:
             return data
         try:

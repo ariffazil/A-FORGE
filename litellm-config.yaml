@@ -1596,8 +1596,8 @@ model_list:
     max_output_tokens: 128000
   model_name: fed/vision
 - litellm_params:
-    model: openai/MiniMax-M3
-    api_base: https://api.minimax.io/anthropic/v1
+    model: anthropic/MiniMax-M3
+    api_base: https://api.minimax.io/anthropic
     additional_drop_params:
     - include
     api_key: os.environ/MINIMAX_MPLAN_KEY
