@@ -28,6 +28,23 @@ model_list:
     capability: code-change
 - model_name: independent-verification
   litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    route_class: mistral-direct
+    capability: independent-verification
+- model_name: independent-verification
+  litellm_params:
+    model: openai/glm-5.4
+    api_base: https://api.z.ai/api/coding/paas/v4
+    api_key: os.environ/ZAI_API_KEY
+    order: 2
+  model_info:
+    route_class: prepaid-flat-rate
+    capability: independent-verification
+- model_name: independent-verification
+  litellm_params:
     model: openai/MiniMax-M3.1-Flash
     api_base: https://api.minimax.io/v1
     api_key: os.environ/MINIMAX_MPLAN_KEY
@@ -71,6 +88,22 @@ model_list:
   model_info:
     route_class: openrouter-backbone
     capability: research-synthesis
+- model_name: apex-888
+  litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    cost_class: plan
+    mode: chat
+- model_name: apex-888
+  litellm_params:
+    model: mistral/magistral-medium-latest
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 2
+  model_info:
+    cost_class: plan
+    mode: chat
 - model_name: apex-888
   litellm_params:
     model: openai/deepseek-flash
@@ -126,6 +159,23 @@ model_list:
       — 1M-capable primary for constitutional judging of large evidence. | DEMOTED
       2026-11-11: live probe 402 insufficient-balance (key DEEPSEEK_API_KEY, seat
       empty since 2026-10-21 -$0.00). Kept for top-up restore.'
+- model_name: asi-555
+  litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    cost_class: plan
+    mode: chat
+- model_name: asi-555
+  litellm_params:
+    model: openai/glm-5.4
+    api_base: https://api.z.ai/api/coding/paas/v4
+    api_key: os.environ/ZAI_API_KEY
+    order: 2
+  model_info:
+    cost_class: plan
+    mode: chat
 - model_name: asi-555
   litellm_params:
     model: openai/glm-5.3-flash
@@ -244,6 +294,32 @@ model_list:
     supports_function_calling: true
     notes: 'asi-555 P6 (added 2026-11-23 FED audit): OpenRouter independent boundary
       for verifier redundancy. Probe UP.'
+- model_name: forge-scout
+  litellm_params:
+    model: mistral/deepseek-v4-1-flash-1017
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    cost_class: plan
+    mode: chat
+- model_name: forge-scout
+  litellm_params:
+    model: openai/glm-5.3-flash
+    api_base: https://api.z.ai/api/coding/paas/v4
+    api_key: os.environ/ZAI_API_KEY
+    order: 2
+  model_info:
+    cost_class: plan
+    mode: chat
+    supports_vision: true
+- model_name: forge-scout
+  litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 3
+  model_info:
+    cost_class: plan
+    mode: chat
 - model_name: forge-scout
   litellm_params:
     model: openai/mimo-v2.6-flash
@@ -2563,6 +2639,46 @@ model_list:
     route_class: openrouter-free-tier
     rpm: 18
     notes: 'ZEN-OR-20261213 (FI-008, F13 order): $0-cost OpenRouter boundary wired at end-of-credit (credits 430.000 of 430.197 used, /api/v1/credits measured 2026-12-13T00:1x+08:00). Live witness: gen-1797091548-iKd3MvD, 1091ms, cost 0.0 USD, HTTP 200. Free-tier upstream ceiling 20rpm -> rpm 18 wired. Reasoning model: give max_tokens >= 200 for non-empty content. Revert: restore litellm-config.yaml.bak-zen-or-20261213.'
+- model_name: mistral-large-4
+  litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    max_input_tokens: 1000000
+    max_output_tokens: 32768
+- model_name: mistral-large-4
+  litellm_params:
+    model: mistral/magistral-medium-latest
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 2
+  model_info:
+    max_input_tokens: 1000000
+    max_output_tokens: 32768
+- model_name: mistral-code
+  litellm_params:
+    model: mistral/mistral-vibe-cli-with-tools
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 1
+  model_info:
+    max_input_tokens: 1000000
+    max_output_tokens: 32768
+- model_name: mistral-code
+  litellm_params:
+    model: mistral/codestral-latest
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 2
+  model_info:
+    max_input_tokens: 1000000
+    max_output_tokens: 32768
+- model_name: mistral-code
+  litellm_params:
+    model: mistral/mistral-large-4
+    api_key: os.environ/MISTRAL_API_KEY
+    order: 3
+  model_info:
+    max_input_tokens: 1000000
+    max_output_tokens: 32768
 litellm_settings:
   callbacks:
   - data.pii_redact_callback.proxy_handler_instance
